@@ -66,14 +66,23 @@ export default function SkeletonAvatar({records=[],onSave}){
    const loop=()=>{if(disposed)return;frame=requestAnimationFrame(loop);controls.update();renderer.render(scene,camera)};loop();
    setStatus('Preparando modelo humano com malha contínua…');
    setSource('local');
-   loadRealisticHuman(sex).then(real=>{
+   // If the female source has a truncated lower body, use a verified complete
+   // body as a temporary basis rather than display a person without legs.
+   let substitute=false;
+   const modelPromise=loadRealisticHuman(sex).catch(async err=>{
+    if(sex!=='female')throw err;
+    const complete=await loadRealisticHuman('male');
+    substitute=true;
+    return complete;
+   });
+   modelPromise.then(real=>{
     if(disposed){disposeRealisticHuman(real);return}
     deformRealisticHuman(real,latestValues.current,sex);
     real.scale.y=(Number(latestValues.current.height)||DEFAULT_MEASURES[sex].height)/DEFAULT_MEASURES[sex].height;
     if(state.model){holder.remove(state.model);releaseModel(state.model,state.real)}
     holder.add(real);state.model=real;state.real=true;
     fit(true);
-    setSource('cc0');setStatus('Modelo de corpo contínuo carregado. Ajustes de medidas são aproximações visuais.');
+    setSource(substitute?'cc0-fallback':'cc0');setStatus(substitute?'Modelo feminino original incompleto: exibindo um corpo completo de referência, com proporções ajustadas.':'Modelo de corpo contínuo carregado. Ajustes de medidas são aproximações visuais.');
    }).catch(()=>{
     if(disposed)return;
     // Offline emergency fallback, shown only if loading the complete model fails.
