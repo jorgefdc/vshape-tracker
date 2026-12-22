@@ -2,8 +2,9 @@ import React,{useEffect,useMemo,useRef,useState} from 'react';
 import * as THREE from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {buildHumanAvatar,MEASURES,DEFAULT_MEASURES,validMeasures} from './HumanAvatar3D.js';
+import {loadRealisticHuman,deformRealisticHuman,disposeRealisticHuman,MODEL_PROVENANCE} from './RealisticHuman3D.js';
 
-const KEY='personal-gorila-avatar-v05';
+const KEY='personal-gorila-avatar-v05'; // keep existing saved measurements across versions
 const today=()=>new Date().toISOString().slice(0,10);
 const parseNumber=value=>Number(String(value).replace(',','.'));
 function loadPreferences(){
@@ -16,57 +17,95 @@ function loadPreferences(){
  return {sex:'male',values:{...DEFAULT_MEASURES.male}};
 }
 export default function SkeletonAvatar({records=[],onSave}){
- const mount=useRef(null);
+ const mount=useRef(null),viewerRef=useRef(null),latestValues=useRef(null);
  const [settings,setSettings]=useState(loadPreferences);
- const [status,setStatus]=useState('Carregando o corpo 3D…');
+ const [status,setStatus]=useState('Carregando o corpo 3D…'),[source,setSource]=useState('local');
  const [savedMessage,setSavedMessage]=useState('');
  const [measurementDate,setMeasurementDate]=useState(today);
  const latest=useMemo(()=>[...records].filter(r=>r&&r.values).sort((a,b)=>String(b.date).localeCompare(String(a.date)))[0],[records]);
- // Preserve manually chosen values; old measurement records may be applied explicitly.
  const sex=settings.sex==='female'?'female':'male';
  const values={...DEFAULT_MEASURES[sex],...settings.values};
  const valid=validMeasures(values);
+ latestValues.current=values;
  useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(settings))}catch{}},[settings]);
  useEffect(()=>{
   const node=mount.current;if(!node)return;
-  let renderer,controls,model,observer,frame=0,disposed=false;
-  let onResize=null;
+  let renderer=null,controls=null,observer=null,frame=0,disposed=false,onResize=null;
   const scene=new THREE.Scene();scene.background=new THREE.Color(0x121e2d);
-  const camera=new THREE.PerspectiveCamera(36,1,.01,80);
+  const camera=new THREE.PerspectiveCamera(36,1,.01,100);
+  const holder=new THREE.Group();scene.add(holder);
+  const releaseModel=(model,real)=>{if(!model)return;try{if(real)disposeRealisticHuman(model);else model.userData.dispose?.()}catch{}};
+  const fit=(resetCamera=false)=>{
+   holder.position.set(0,0,0);
+   const b=new THREE.Box3().setFromObject(holder);
+   if(b.isEmpty())return;
+   const center=b.getCenter(new THREE.Vector3()),size=b.getSize(new THREE.Vector3());
+   holder.position.sub(center);
+   if(resetCamera){camera.position.set(0,size.y*.1,Math.max(size.y*1.85,1.5));controls.minDistance=size.y*.55;controls.maxDistance=size.y*3.7;controls.target.set(0,0,0)}
+   controls.update();
+  };
   try{
-   renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'low-power'});
-   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
+   renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
    renderer.outputColorSpace=THREE.SRGBColorSpace;
+   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
    renderer.toneMapping=THREE.ACESFilmicToneMapping;
-   renderer.toneMappingExposure=1.34;
+   renderer.toneMappingExposure=1.25;
    node.appendChild(renderer.domElement);
-   scene.add(new THREE.HemisphereLight(0xf7f9ff,0x4b4a50,2.5));
-   const light=new THREE.DirectionalLight(0xfff0de,2.0);light.position.set(3,5,6);scene.add(light);
-   const rim=new THREE.DirectionalLight(0x99b5d2,1.2);rim.position.set(-4,3,-5);scene.add(rim);
-   model=buildHumanAvatar({sex,measures:values});
-   scene.add(model);
-   const bounds=new THREE.Box3().setFromObject(model),size=bounds.getSize(new THREE.Vector3()),center=bounds.getCenter(new THREE.Vector3());
-   model.position.sub(center);
-   camera.position.set(0,size.y*.1,size.y*1.95);
+   scene.add(new THREE.HemisphereLight(0xf5f5ff,0x3e4a61,2.4));
+   const key=new THREE.DirectionalLight(0xfff0e1,2.0);key.position.set(3,5,6);scene.add(key);
+   const rim=new THREE.DirectionalLight(0x9eb6d9,1.35);rim.position.set(-4,3,-5);scene.add(rim);
    controls=new OrbitControls(camera,renderer.domElement);
-   controls.enableDamping=true;controls.dampingFactor=.1;controls.enablePan=false;controls.enableZoom=true;
-   controls.minDistance=size.y*.65;controls.maxDistance=size.y*3.1;
-   controls.target.set(0,0,0);controls.update();
+   controls.enablePan=false;controls.enableDamping=true;controls.dampingFactor=.10;
+   controls.enableZoom=true;
+   const initial=buildHumanAvatar({sex,measures:latestValues.current});
+   holder.add(initial);
+   const state={holder,model:initial,real:false,sex,fit,releaseModel};viewerRef.current=state;
+   fit(true);
    onResize=()=>{if(disposed)return;const w=node.clientWidth||320,h=node.clientHeight||440;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()};
    if(typeof ResizeObserver!=='undefined'){observer=new ResizeObserver(onResize);observer.observe(node)}
    else window.addEventListener('resize',onResize);
    onResize();
    const loop=()=>{if(disposed)return;frame=requestAnimationFrame(loop);controls.update();renderer.render(scene,camera)};loop();
-   setStatus('Corpo 3D pronto. Arraste para girar; use dois dedos para ampliar.');
-  }catch{setStatus('Não foi possível abrir o avatar 3D neste dispositivo.');}
+   setStatus('Preparando modelo humano com malha contínua…');
+   setSource('local');
+   loadRealisticHuman(sex).then(real=>{
+    if(disposed){disposeRealisticHuman(real);return}
+    deformRealisticHuman(real,latestValues.current,sex);
+    real.scale.y=(Number(latestValues.current.height)||DEFAULT_MEASURES[sex].height)/DEFAULT_MEASURES[sex].height;
+    holder.remove(state.model);
+    releaseModel(state.model,state.real);
+    holder.add(real);state.model=real;state.real=true;
+    fit(true);
+    setSource('cc0');setStatus('Modelo de corpo contínuo carregado. Ajustes de medidas são aproximações visuais.');
+   }).catch(()=>{
+    if(!disposed){setSource('local');setStatus('Modelo externo indisponível; exibindo o avatar local. Seus dados seguem preservados.')}
+   });
+  }catch{
+   setStatus('Não foi possível iniciar a visualização 3D neste navegador.');
+  }
   return ()=>{
    disposed=true;cancelAnimationFrame(frame);observer?.disconnect();
    if(!observer&&onResize)window.removeEventListener('resize',onResize);
    controls?.dispose();
-   if(model){scene.remove(model);model.userData.dispose?.();}
+   const state=viewerRef.current;
+   if(state?.sex===sex){releaseModel(state.model,state.real);viewerRef.current=null}
    renderer?.dispose();renderer?.domElement?.remove();
   };
- },[sex,...MEASURES.map(([field])=>parseNumber(values[field])||0)]);
+ },[sex]);
+ useEffect(()=>{
+  const state=viewerRef.current;
+  if(!state||state.sex!==sex)return;
+  const current=latestValues.current;
+  if(state.real){
+   deformRealisticHuman(state.model,current,sex);
+   state.model.scale.y=(Number(current.height)||DEFAULT_MEASURES[sex].height)/DEFAULT_MEASURES[sex].height;
+  }else{
+   const fresh=buildHumanAvatar({sex,measures:current});
+   state.holder.remove(state.model);state.releaseModel(state.model,false);
+   state.holder.add(fresh);state.model=fresh;
+  }
+  state.fit(false);
+ },[sex,settings.values]);
  function changeSex(value){
   setSettings(current=>({sex:value,values:{...DEFAULT_MEASURES[value],height:current.values?.height||DEFAULT_MEASURES[value].height}}));
   setSavedMessage('');
@@ -82,14 +121,14 @@ export default function SkeletonAvatar({records=[],onSave}){
  }
  function save(){
   if(!valid){setSavedMessage('Confira os valores: algumas medidas estão fora dos limites indicados.');return}
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(measurementDate)){setSavedMessage('Informe uma data válida.');return}
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(measurementDate)){setSavedMessage('Informe uma data válida.');return}
   if(!onSave){setSavedMessage('Medidas mantidas somente neste aparelho.');return}
   onSave({id:'avatar-'+Date.now(),date:measurementDate,createdAt:new Date().toISOString(),values:Object.fromEntries(MEASURES.map(([id])=>[id,parseNumber(values[id])]))});
   setSavedMessage('Medidas registradas no histórico corporal deste aparelho.');
  }
  return <section className="card avatar-card">
-  <h2>Meu corpo em 3D</h2>
-  <p className="hint">Visualize o corpo completo e ajuste suas medidas. O avatar representa a aparência externa; nenhuma camada anatômica precisa ser selecionada.</p>
+  <h2>Meu corpo em 3D · Realismo V.06</h2>
+  <p className="hint">Corpo completo e contínuo com medidas personalizadas. Sem camadas para alternar.</p>
   <div className="avatar-choices" role="group" aria-label="Modelo de proporções">
    <button className={sex==='male'?'primary':'outline'} onClick={()=>changeSex('male')}>Masculino</button>
    <button className={sex==='female'?'primary':'outline'} onClick={()=>changeSex('female')}>Feminino</button>
@@ -110,6 +149,6 @@ export default function SkeletonAvatar({records=[],onSave}){
   </div>
   {latest&&<button className="outline full" onClick={loadLast}>Usar última medição registrada ({new Date(latest.date+'T12:00:00').toLocaleDateString('pt-BR')})</button>}
   {savedMessage&&<p className="avatar-status" role="status">{savedMessage}</p>}
-  <p className="hint">As proporções típicas de cada modelo são apenas pontos de partida; suas medidas individuais têm prioridade. O avatar usa formas 3D estilizadas e não reproduz pele, tendões, músculos e órgãos com precisão clínica.</p>
- </section>;
+  <p className="hint">As proporções típicas de cada modelo são apenas pontos de partida; suas medidas individuais têm prioridade. O corpo usa uma malha 3D contínua quando disponível; as mudanças de circunferência são aproximações e não garantem correspondência biométrica.</p>
+  <details className="avatar-credit"><summary>Origem e licença do modelo 3D</summary><p>Modelos de corpo masculino e feminino da biblioteca Mint (CC0), carregados por CDN. O modelo local estilizado é usado quando a fonte externa estiver indisponível. <a href={MODEL_PROVENANCE[sex]} target="_blank" rel="noopener noreferrer">Consultar fonte e licença</a>.</p></details>\n </section>;
 }
