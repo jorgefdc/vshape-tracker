@@ -133,7 +133,7 @@ export default function SkeletonAvatar({records=[],onSave}){
   setSavedMessage('Medidas registradas no histórico corporal deste aparelho.');
  }
  return <section className="card avatar-card">
-  <h2>Meu corpo em 3D · V.10</h2>
+  <h2>Meu corpo em 3D · V.11</h2>
   <style>{`
    .body-editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(116px,40%);grid-template-rows:minmax(0,1fr);height:min(60dvh,570px);gap:8px;margin-top:12px}
    .body-editor .avatar-viewport{height:100%;max-height:none}
@@ -173,7 +173,7 @@ export default function SkeletonAvatar({records=[],onSave}){
   {latest&&<button className="outline full" onClick={loadLast}>Usar última medição registrada ({new Date(latest.date+'T12:00:00').toLocaleDateString('pt-BR')})</button>}
   {savedMessage&&<p className="avatar-status" role="status">{savedMessage}</p>}
   <p className="hint">As proporções típicas de cada modelo são apenas pontos de partida; suas medidas individuais têm prioridade. O corpo usa uma malha 3D contínua quando disponível; as mudanças de circunferência são aproximações e não garantem correspondência biométrica.</p>
-  <details className="avatar-credit"><summary>Origem e licença do modelo 3D</summary><p><>Modelo da biblioteca Mint (CC0). {sex==='female'&&'Pernas e tênis complementares gerados no aparelho.'}  <a href={MODEL_PROVENANCE[sex]} target="_blank" rel="noopener noreferrer">Consultar fonte e licença</a>.</></p></details>\n </section>;
+  <details className="avatar-credit"><summary>Origem e licença do modelo 3D</summary><p><>Modelo da biblioteca Mint (CC0). {sex==='female'&&'Contornos das pernas e roupa ajustados no aparelho.'}  <a href={MODEL_PROVENANCE[sex]} target="_blank" rel="noopener noreferrer">Consultar fonte e licença</a>.</></p></details>\n </section>;
 }
 
 // Profiles use centimetres from the floor, horizontal/depth radii and offsets.
@@ -240,9 +240,8 @@ function sculptFemale(values){
   const index=t=>Math.round((t+1)*n/2);
   const arm=y<129&&arms[index(p.getX(i))+n*(index(p.getY(i))+n*index(p.getZ(i)))];
   let color=0;
-  if(y<9)color=5;
-  else if(y<105&&!arm)color=y>102?3:1;
-  else if(y>112&&y<139&&!arm&&y<130+x*.97)color=y<115?3:2;
+  if(y>76+11*Math.min(1,x/16)&&y<93&&!arm)color=1;
+  else if(y>114&&y<139&&!arm&&y<130+x*.97)color=y<115?3:2;
   if(y>145&&(y>157+z*.48||z< -3&&y>149))color=4;
   palette[color].toArray(colors,i*3);
  }
