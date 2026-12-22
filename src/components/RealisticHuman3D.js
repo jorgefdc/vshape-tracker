@@ -144,7 +144,7 @@ export const MODEL_PROVENANCE={
 function finishLegs(root,bounds){
  const H=bounds.max.y-bounds.min.y,mid=bounds.getCenter(new THREE.Vector3());
  const origin=new THREE.Vector3(mid.x,bounds.min.y,mid.z);
- const cut=.093017,parts=[],rings=[[],[]],group=new THREE.Group();
+ const cut=.113017,parts=[],rings=[[],[]],group=new THREE.Group();
  const local=p=>p.sub(origin).divideScalar(H);
  root.traverse(m=>{
   if(!m.isMesh||!m.geometry.attributes.position)return;
@@ -190,7 +190,7 @@ function finishLegs(root,bounds){
   return {c:box.getCenter(new THREE.Vector3()),r:box.getSize(new THREE.Vector3()).multiplyScalar(.5)};
  });
  // Height, transverse radius, depth, lateral drift, forward offset.
- const rows=[[.093,1,1,0,0],[.066,.979,.98,.003,0],[.014,.906,.906,.008,.003],
+ const rows=[[cut,1,1,0,0],[.066,.979,.98,.003,0],[.014,.906,.906,.008,.003],
  [-.052,.77,.765,.014,.009],[-.106,.63,.61,.017,.015],[-.139,.595,.57,.017,.017],
  [-.164,.57,.55,.017,.012],[-.19,.535,.52,.018,.002],[-.226,.602,.596,.024,-.009],
  [-.263,.61,.605,.029,-.015],[-.31,.534,.542,.031,-.016],[-.38,.372,.393,.031,-.012],
@@ -286,7 +286,45 @@ function contour(y,leg){
          .072+.037*bell(.21,.108)+.016*bell(.563,.08),
          -.006*bell(.23,.085)+.004*bell(.36,.075)];
 }
+// Extend a ray from each thigh axis to the hip ellipse. Interpolate both
+// surfaces over a shared band instead of leaving the original shorts between them.
+function outerHip(y,side,c,co,si){
+ const [a,b,d]=contour(y,true),[rx,rz,z]=contour(y,false);
+ const x=c.x+side*(.093-y)*.058, depth=c.z+d;
+ const u=a*co,v=b*si;
+ const A=(u/rx)**2+(v/rz)**2;
+ const B=x*u/(rx*rx)+(depth-z)*v/(rz*rz);
+ const C=(x/rx)**2+((depth-z)/rz)**2-1;
+ const hit=(-B+Math.sqrt(Math.max(0,B*B-A*C)))/A;
+ const t=THREE.MathUtils.smoothstep(y,.104,.246);
+ const k=1+(hit-1)*t;
+ return [x+k*u,depth+k*v];
+}
 function smoothBody(p,sections){
+ const h=p.y,lateral=Math.abs(p.x);
+ const smoothStep=THREE.MathUtils.smoothstep;
+ if(h<.012||h>.30||lateral>=.211)return baseContour(p,sections);
+ const side=p.x<0?-1:1,c=sections[Number(side>0)].c;
+ const [a,b,d]=contour(h,true);
+ const x=(p.x-c.x-side*(.093-h)*.058)/a,z=(p.z-c.z-d)/b;
+ const len=Math.hypot(x,z);
+ const w=smoothStep(lateral,.055,.094)*(1-smoothStep(lateral,.188,.211))*
+  smoothStep(h,.012,.07)*(1-smoothStep(h,.25,.30))*smoothStep(len,.22,.5);
+ if(!w)return baseContour(p,sections);
+ const co=x/len,si=z/len;
+ const sample=(y,t)=>outerHip(y,side,c,co*Math.cos(t)-si*Math.sin(t),si*Math.cos(t)+co*Math.sin(t));
+ const [px,pz]=sample(h,0),lo=sample(h-.0001,0),hi=sample(h+.0001,0);
+ const left=sample(h,-.001),right=sample(h,.001);
+ const nx=right[1]-left[1],nz=left[0]-right[0];
+ const ny=-(nx*(hi[0]-lo[0])+nz*(hi[1]-lo[1]))/.0002;
+ const norm=Math.hypot(nx,ny,nz)||1;
+ const prev=baseContour(p,sections);
+ p.x+=(px-p.x)*w;p.z+=(pz-p.z)*w;
+ const keep=(1-w)*prev[3],weight=w+keep;
+ return [(keep*prev[0]+w*nx/norm)/weight,(keep*prev[1]+w*ny/norm)/weight,
+  (keep*prev[2]+w*nz/norm)/weight,weight];
+}
+function baseContour(p,sections){
  const y=p.y,ax=Math.abs(p.x),leg=y<.162;
  const smooth=THREE.MathUtils.smoothstep;
  if(y<-.075||y>.528||ax>.175)return [0,0,0,0];
