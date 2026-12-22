@@ -57,10 +57,8 @@ export default function SkeletonAvatar({records=[],onSave}){
    controls=new OrbitControls(camera,renderer.domElement);
    controls.enablePan=false;controls.enableDamping=true;controls.dampingFactor=.10;
    controls.enableZoom=true;
-   const initial=buildHumanAvatar({sex,measures:latestValues.current});
-   holder.add(initial);
-   const state={holder,model:initial,real:false,sex,fit,releaseModel};viewerRef.current=state;
-   fit(true);
+   // Never render the schematic fallback before the high-quality model arrives.
+   const state={holder,model:null,real:false,sex,fit,releaseModel};viewerRef.current=state;
    onResize=()=>{if(disposed)return;const w=node.clientWidth||320,h=node.clientHeight||440;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()};
    if(typeof ResizeObserver!=='undefined'){observer=new ResizeObserver(onResize);observer.observe(node)}
    else window.addEventListener('resize',onResize);
@@ -72,13 +70,16 @@ export default function SkeletonAvatar({records=[],onSave}){
     if(disposed){disposeRealisticHuman(real);return}
     deformRealisticHuman(real,latestValues.current,sex);
     real.scale.y=(Number(latestValues.current.height)||DEFAULT_MEASURES[sex].height)/DEFAULT_MEASURES[sex].height;
-    holder.remove(state.model);
-    releaseModel(state.model,state.real);
+    if(state.model){holder.remove(state.model);releaseModel(state.model,state.real)}
     holder.add(real);state.model=real;state.real=true;
     fit(true);
     setSource('cc0');setStatus('Modelo de corpo contínuo carregado. Ajustes de medidas são aproximações visuais.');
    }).catch(()=>{
-    if(!disposed){setSource('local');setStatus('Modelo externo indisponível; exibindo o avatar local. Seus dados seguem preservados.')}
+    if(disposed)return;
+    // Offline emergency fallback, shown only if loading the complete model fails.
+    const fallback=buildHumanAvatar({sex,measures:latestValues.current});
+    holder.add(fallback);state.model=fallback;state.real=false;fit(true);
+    setSource('local');setStatus('Modelo 3D externo indisponível. Versão de reserva exibida, com suas medidas preservadas.');
    });
   }catch{
    setStatus('Não foi possível iniciar a visualização 3D neste navegador.');
@@ -94,7 +95,7 @@ export default function SkeletonAvatar({records=[],onSave}){
  },[sex]);
  useEffect(()=>{
   const state=viewerRef.current;
-  if(!state||state.sex!==sex)return;
+  if(!state||state.sex!==sex||!state.model)return;
   const current=latestValues.current;
   if(state.real){
    deformRealisticHuman(state.model,current,sex);
@@ -127,13 +128,13 @@ export default function SkeletonAvatar({records=[],onSave}){
   setSavedMessage('Medidas registradas no histórico corporal deste aparelho.');
  }
  return <section className="card avatar-card">
-  <h2>Meu corpo em 3D · Realismo V.06</h2>
+  <h2>Meu corpo em 3D · V.07</h2>
   <p className="hint">Corpo completo e contínuo com medidas personalizadas. Sem camadas para alternar.</p>
   <div className="avatar-choices" role="group" aria-label="Modelo de proporções">
    <button className={sex==='male'?'primary':'outline'} onClick={()=>changeSex('male')}>Masculino</button>
    <button className={sex==='female'?'primary':'outline'} onClick={()=>changeSex('female')}>Feminino</button>
   </div>
-  <div ref={mount} className="avatar-viewport" aria-label="Modelo tridimensional de corpo humano completo"/>
+  <div className="avatar-model-container"><div ref={mount} className="avatar-viewport" aria-label="Modelo tridimensional de corpo humano completo"/>{status.startsWith('Preparando')&&<div className="avatar-loading" role="status"><span className="avatar-loading-spinner"/>Carregando avatar 3D…</div>}</div>
   <p className="avatar-status" role="status">{status}</p>
   <h3>Minhas medidas</h3>
   <p className="hint">Preencha os valores da fita métrica em centímetros. O modelo reage às alterações, mas é uma aproximação visual, não um escaneamento do corpo.</p>
