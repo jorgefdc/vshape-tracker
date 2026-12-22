@@ -76,3 +76,11 @@
 .avatar-save-panel button{min-height:46px}
 .avatar-card .avatar-viewport{height:490px;max-height:65dvh}
 @media(max-width:360px){.avatar-measure-grid{grid-template-columns:1fr}.avatar-card .avatar-viewport{height:390px}}
+
+/* V.07: only display the final 3D character when loaded, not the rough draft. */
+.avatar-model-container{position:relative;background:#121e2d;border-radius:14px;overflow:hidden}
+.avatar-model-container .avatar-viewport{margin:0}
+.avatar-loading{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#121e2d;color:#e1e7ef;font-size:14px;pointer-events:none}
+.avatar-loading-spinner{display:block;width:34px;height:34px;border-radius:50%;border:3px solid #425066;border-top-color:#f2c43d;animation:avatar-spin .9s linear infinite}
+@keyframes avatar-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.avatar-loading-spinner{animation:none}}
