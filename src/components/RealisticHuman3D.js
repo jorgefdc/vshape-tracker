@@ -244,7 +244,10 @@ function finishLegs(root,bounds){
    shader.fragmentShader='varying vec3 bodyCoord;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
     #include <map_fragment>
     float ax=abs(bodyCoord.x), h=bodyCoord.y;
-    float trunk=1.0-smoothstep(.144,.157,ax);
+    // Use the same rest-space thigh boundary as the mesh cut. Hands
+    // stay outside this band even when the hip measurement changes.
+    float hipMask=1.0-smoothstep(.214,.230,ax);
+    float trunk=mix(hipMask,1.0-smoothstep(.144,.157,ax),smoothstep(.31,.40,h));
     float region=max(1.0-smoothstep(-.01,.0,h),trunk);
     float front=smoothstep(-.05,.04,bodyCoord.z);
     float edge=.132+(.076+.026*front)*smoothstep(.012,.136,ax);
