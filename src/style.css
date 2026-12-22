@@ -62,3 +62,17 @@
 .avatar-advanced{padding:12px 0;border-top:1px solid #34475d}
 .avatar-advanced summary{font-size:14px;color:#f2c43d}
 @media(max-width:370px){.avatar-presets{grid-template-columns:1fr 1fr}.avatar-layers{grid-template-columns:1fr}}
+
+/* Personal Gorila V.05: editor de medidas sem alternância de camadas */
+.avatar-measure-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0 18px}
+.avatar-measure{display:grid;gap:6px;background:#1c293a;border:1px solid #33465d;border-radius:11px;padding:10px;min-width:0}
+.avatar-measure>span{font-size:12px;font-weight:650;color:#c5d4e4}
+.avatar-measure-input{display:flex;align-items:center;gap:7px}
+.avatar-measure-input input{min-width:0;max-width:100%;width:100%;background:#0b1522;border:1px solid #394c63;border-radius:9px;color:#fff;padding:10px;font-size:16px}
+.avatar-measure-input small{color:#afc0d4}
+.avatar-save-panel{display:grid;gap:10px;padding:12px 0}
+.avatar-date{display:grid;gap:6px;color:#c5d4e4;font-size:12px}
+.avatar-date input{background:#0b1522;border:1px solid #394c63;border-radius:9px;color:#fff;padding:11px;font:inherit}
+.avatar-save-panel button{min-height:46px}
+.avatar-card .avatar-viewport{height:490px;max-height:65dvh}
+@media(max-width:360px){.avatar-measure-grid{grid-template-columns:1fr}.avatar-card .avatar-viewport{height:390px}}
