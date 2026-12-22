@@ -4,6 +4,7 @@ import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {buildHumanAvatar,MEASURES,DEFAULT_MEASURES,validMeasures} from './HumanAvatar3D.js';
 import {loadRealisticHuman,deformRealisticHuman,disposeRealisticHuman,MODEL_PROVENANCE} from './RealisticHuman3D.js';
 
+import {MarchingCubes} from 'three/examples/jsm/objects/MarchingCubes.js';
 const KEY='personal-gorila-avatar-v05'; // keep existing saved measurements across versions
 const today=()=>new Date().toISOString().slice(0,10);
 const parseNumber=value=>Number(String(value).replace(',','.'));
@@ -69,7 +70,11 @@ export default function SkeletonAvatar({records=[],onSave}){
    const loop=()=>{if(disposed)return;frame=requestAnimationFrame(loop);controls.update();renderer.render(scene,camera)};loop();
    setStatus('Preparando modelo humano com malha contínua…');
    setSource('local');
-   loadRealisticHuman(sex).then(real=>{
+   if(sex==='female'){
+    const body=sculptFemale(latestValues.current);
+    holder.add(body);state.model=body;state.initial=latestValues.current;fit(true);
+    setStatus('Modelo feminino 3D • Proporções aproximadas.');
+   }else loadRealisticHuman(sex).then(real=>{
     if(disposed){disposeRealisticHuman(real);return}
     deformRealisticHuman(real,latestValues.current,sex);
     real.scale.y=(Number(latestValues.current.height)||DEFAULT_MEASURES[sex].height)/DEFAULT_MEASURES[sex].height;
@@ -104,7 +109,8 @@ export default function SkeletonAvatar({records=[],onSave}){
    deformRealisticHuman(state.model,current,sex);
    state.model.scale.y=(Number(current.height)||DEFAULT_MEASURES[sex].height)/DEFAULT_MEASURES[sex].height;
   }else{
-   const fresh=buildHumanAvatar({sex,measures:current});
+   if(state.initial===current)return;
+   const fresh=localBody({sex,measures:current});
    state.holder.remove(state.model);state.releaseModel(state.model,false);
    state.holder.add(fresh);state.model=fresh;
   }
@@ -131,7 +137,7 @@ export default function SkeletonAvatar({records=[],onSave}){
   setSavedMessage('Medidas registradas no histórico corporal deste aparelho.');
  }
  return <section className="card avatar-card">
-  <h2>Meu corpo em 3D · V.08</h2>
+  <h2>Meu corpo em 3D · V.09</h2>
   <style>{`
    .body-editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(116px,40%);grid-template-rows:minmax(0,1fr);height:min(60dvh,570px);gap:8px;margin-top:12px}
    .body-editor .avatar-viewport{height:100%;max-height:none}
@@ -141,7 +147,7 @@ export default function SkeletonAvatar({records=[],onSave}){
    .body-editor input::-webkit-inner-spin-button{appearance:none}
    .body-editor .adjust{display:flex;gap:6px}
    .body-editor .adjust button{flex:1;min-width:0;padding:0;height:42px;font-size:22px}
-   .body-editor small{color:#f2c43d;font-weight:bold}
+   .body-editor small{white-space:nowrap;flex:none;color:#f2c43d;font-weight:bold}
    @media(max-width:480px){.card.avatar-card{padding:8px}}
   `}</style>
   <div className="avatar-choices" role="group" aria-label="Modelo de proporções">
@@ -171,5 +177,85 @@ export default function SkeletonAvatar({records=[],onSave}){
   {latest&&<button className="outline full" onClick={loadLast}>Usar última medição registrada ({new Date(latest.date+'T12:00:00').toLocaleDateString('pt-BR')})</button>}
   {savedMessage&&<p className="avatar-status" role="status">{savedMessage}</p>}
   <p className="hint">As proporções típicas de cada modelo são apenas pontos de partida; suas medidas individuais têm prioridade. O corpo usa uma malha 3D contínua quando disponível; as mudanças de circunferência são aproximações e não garantem correspondência biométrica.</p>
-  <details className="avatar-credit"><summary>Origem e licença do modelo 3D</summary><p>Modelos de corpo masculino e feminino da biblioteca Mint (CC0), carregados por CDN. O modelo local estilizado é usado quando a fonte externa estiver indisponível. <a href={MODEL_PROVENANCE[sex]} target="_blank" rel="noopener noreferrer">Consultar fonte e licença</a>.</p></details>\n </section>;
+  <details className="avatar-credit"><summary>Origem e licença do modelo 3D</summary><p>{sex==='female'?'Modelo feminino gerado no aparelho com base nas medidas.':<>Modelo masculino da biblioteca Mint (CC0). <a href={MODEL_PROVENANCE[sex]} target="_blank" rel="noopener noreferrer">Consultar fonte e licença</a>.</>}</p></details>\n </section>;
+}
+
+// Profiles use centimetres from the floor, horizontal/depth radii and offsets.
+// Smooth union of cross sections keeps joints continuous under edits.
+function femaleBody(values){
+ const base=DEFAULT_MEASURES.female;
+ const ratio=k=>Math.max(.78,Math.min(1.24,(Number(values[k])||base[k])/base[k]));
+ const w=ratio('waist'), h=ratio('hips'), c=ratio('chest'), s=ratio('shoulders');
+ const n=112, half=90, step=2*half/n, field=new Float32Array(n**3).fill(-10);
+ const coord=i=>(i-n/2)*step;
+ const arms=new Uint8Array(field.length);
+ function profile(rows,blend=2,isArm=false){
+  for(let j=1;j<n-1;j++){
+   const y=coord(j)+82;
+   const b=rows.findIndex(r=>r[0]>=y);
+   if(b<=0)continue;
+   const a=b-1,t=(y-rows[a][0])/(rows[b][0]-rows[a][0]);
+   function at(k){
+    const get=i=>rows[Math.max(0,Math.min(rows.length-1,i))][k]||0;
+    const p=get(a),q=get(b);
+    return p+(q-p)*t*t*(3-2*t)+.5*t*(1-t)*((1-t)*(q-get(a-1))-t*(get(b+1)-p));
+   }
+   const rx=Math.max(.2,at(1)),rz=Math.max(.2,at(2)),x=at(3),z=at(4);
+   for(let k=1;k<n-1;k++){
+    const dz=(coord(k)-z)/rz;
+    if(Math.abs(coord(k)-z)>rz+9)continue;
+    for(let i=1;i<n-1;i++){
+     const dx=(coord(i)-x)/rx;
+     const d=(1-Math.sqrt(dx*dx+dz*dz))*Math.min(rx,rz);
+     const idx=i+n*(j+n*k),old=field[idx];
+     if(d>old)arms[idx]=isArm?1:0;
+     field[idx]=Math.max(old,d)+Math.max(0,blend-Math.abs(old-d))**2/(4*blend);
+    }
+   }
+  }
+ }
+ profile([[74,1,1],[77,9*h,8*h],[82,16*h,12*h,0,-1],[88,18*h,13*h,0,-1],[94,16*h,11.8*h],[102,13*w,10*w],[107,12.7*w,9.7*w],[116,14*c,10*c],[124,15.5*c,11*c],[130,16*s,10],[135,17*s,8.6],[138,13*s,7],[141,6,5.6],[145,4.6,5],[150,4.9,5],[152,1,1]]);
+ profile([[144,1,1,0,5],[146,4,6,0,3],[150,6.5,8.7,0,1],[156,7.6,9.4],[161,7,8.6],[165,4,5],[166,0,0]],1);
+ profile([[156,1,1,0,-9],[159,4,4,0,-10],[163,5,5,0,-10],[167,3,3,0,-10],[168,0,0,0,-10]],1);
+ for(const sign of [-1,1]){
+  const side=sign>0?'Left':'Right',th=ratio('thigh'+side),cal=ratio('calf'+side),arm=ratio('arm'+side);
+  const leg=sign*(8.6*h+.6),foot=sign*10;
+  profile([[0,2,7,foot,5],[2,4.5,12,foot,5],[5,4.4,10,foot,4],[9,3.3,5,foot],[14,3.1,3.9,foot],[22,4.6*cal,5*cal,foot,-1],[31,5.8*cal,6.3*cal,foot,-1.6],[38,5*cal,5.6*cal,foot,-.6],[44,4.8,5.4,foot,1],[49,5.6*th,6.1*th,foot,1],[60,7*th,8.4*th,leg,1],[71,8.5*th,10*th,leg],[79,8.7*th,10.6*th,leg,-1],[85,7*h,9*h,leg,-1],[90,1,1,leg]],3.2);
+  const x=sign*17*s, hand=sign*(Math.max(18*h,17*s)+10);
+  profile([[68,.4,.6,hand,3],[70,1.5,3,hand,3],[77,2.1,4,hand,2],[82,2,2.8,hand,1],[91,3.2*arm,3.8*arm,hand*.94],[100,3.7*arm,4.2*arm,hand*.9,-1],[105,3.4*arm,3.8*arm,(hand+x)/2,-2],[116,4.4*arm,5*arm,x+sign*4,-1],[128,5.2*arm,5.7*arm,x+sign*2],[134,5,5.6,x],[138,2.6,3,x],[139,0,0,x]],3.5,true);
+  profile([[115,1,1,sign*6*c,7],[119,6*c,5*c,sign*6*c,8*c],[123,7*c,6*c,sign*6*c,8*c],[128,6*c,4*c,sign*6*c,7*c],[132,1,1,sign*6*c,6]],3);
+ }
+ return {field,n,half,ratio,arms};
+}
+function sculptFemale(values){
+ const {field,n,half,ratio,arms}=femaleBody(values);
+ const material=new THREE.MeshStandardMaterial({vertexColors:true,roughness:.69,side:THREE.DoubleSide});
+ const iso=new MarchingCubes(n,material,false,false,60000);
+ iso.field.set(field);iso.isolation=0;iso.update();
+ const geometry=new THREE.BufferGeometry(), count=iso.geometry.drawRange.count;
+ for(const key of ['position','normal']){
+  geometry.setAttribute(key,new THREE.BufferAttribute(iso.geometry.attributes[key].array.slice(0,count*3),3));
+ }
+ iso.geometry.dispose();
+ const colors=new Float32Array(count*3),p=geometry.attributes.position;
+ const palette=[0xc88f70,0x222940,0x11586a,0xf2bd53,0x271c24,0xeae7dc].map(v=>new THREE.Color(v));
+ for(let i=0;i<count;i++){
+  const y=p.getY(i)*half+82,x=Math.abs(p.getX(i)*half),z=p.getZ(i)*half;
+  const index=t=>Math.round((t+1)*n/2);
+  const arm=y<129&&arms[index(p.getX(i))+n*(index(p.getY(i))+n*index(p.getZ(i)))];
+  let color=0;
+  if(y<9)color=5;
+  else if(y<105&&!arm)color=y>102?3:1;
+  else if(y>112&&y<139&&!arm&&y<130+x*.97)color=y<115?3:2;
+  if(y>145&&(y>157+z*.48||z< -3&&y>149))color=4;
+  palette[color].toArray(colors,i*3);
+ }
+ geometry.setAttribute('color',new THREE.BufferAttribute(colors,3));
+ const mesh=new THREE.Mesh(geometry,material);
+ mesh.scale.set(.9,.9*ratio('height'),.9);
+ mesh.userData.dispose=()=>{geometry.dispose();material.dispose()};
+ return mesh;
+}
+function localBody({sex,measures}){
+ return sex==='female'?sculptFemale(measures):buildHumanAvatar({sex,measures});
 }
