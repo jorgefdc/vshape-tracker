@@ -117,7 +117,7 @@ export function deformRealisticHuman(root,values,sex){
    v.applyMatrix4(rootToLocal);
    attr.setXYZ(i,v.x,v.y,v.z);
   }
-  attr.needsUpdate=true;mesh.geometry.computeVertexNormals();mesh.geometry.computeBoundingSphere();
+  attr.needsUpdate=true;mesh.geometry.computeVertexNormals();blendContours(mesh.geometry);mesh.geometry.computeBoundingSphere();
  }
 }
 export function disposeRealisticHuman(root){
@@ -224,26 +224,19 @@ function finishLegs(root,bounds){
     if(a[k]!==b[k])faces.push(b[k-1],a[k],b[k]);
    }
   }
-  const pos=[],tex=[],rest=[],remap=new Map();
+  const pos=[],tex=[],rest=[],normals=[],remap=new Map();
   const indices=faces.map(id=>{
    if(remap.has(id))return remap.get(id);
    const {p,u}=vertices[id],idx=pos.length/3;
    remap.set(id,idx);
-   const y=p.y;
-   // Smooth away the old shirt hem without touching arms or hands.
-   if(y>.20&&y<.41&&Math.abs(p.x)<.165){
-    const weight=THREE.MathUtils.smoothstep(y,.20,.27)*(1-THREE.MathUtils.smoothstep(y,.31,.41));
-    const radius=.13-.043*THREE.MathUtils.smoothstep(y,.2,.41);
-    const d=Math.hypot(p.x/radius,p.z/(radius*.81));
-    if(d>.5){const scale=1+weight*(1/d-1);p.x*=scale;p.z*=scale}
-   }
+   normals.push(...smoothBody(p,sections));
    rest.push(p.x,p.y,p.z);tex.push(u.x,u.y);
    pos.push(p.x*H+origin.x,p.y*H+origin.y,p.z*H+origin.z);
    return idx;
   });
   const geo=new THREE.BufferGeometry();
-  for(const [key,data,n] of [['position',pos,3],['uv',tex,2],['restBody',rest,3]])geo.setAttribute(key,new THREE.Float32BufferAttribute(data,n));
-  geo.setIndex(indices);geo.computeVertexNormals();
+  for(const [key,data,n] of [['position',pos,3],['uv',tex,2],['restBody',rest,3],['contourNormal',normals,4]])geo.setAttribute(key,new THREE.Float32BufferAttribute(data,n));
+  geo.setIndex(indices);geo.computeVertexNormals();blendContours(geo);
   const src=Array.isArray(m.material)?m.material[0]:m.material;
   const mat=new THREE.MeshStandardMaterial({map:src.map||null,color:src.color,roughness:.8,side:THREE.DoubleSide});
   mat.onBeforeCompile=shader=>{
@@ -251,19 +244,77 @@ function finishLegs(root,bounds){
    shader.fragmentShader='varying vec3 bodyCoord;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
     #include <map_fragment>
     float ax=abs(bodyCoord.x), h=bodyCoord.y;
-    float trunk=1.0-smoothstep(.158,.18,ax);
+    float trunk=1.0-smoothstep(.144,.157,ax);
     float region=max(1.0-smoothstep(-.01,.0,h),trunk);
-    float edge=.126+.096*smoothstep(.014,.136,ax);
-    float briefs=smoothstep(edge-.002,edge+.002,h)*(1.0-smoothstep(.258,.262,h));
-    float band=smoothstep(.481,.485,h)*(1.0-smoothstep(.535,.55,h));
+    float front=smoothstep(-.05,.04,bodyCoord.z);
+    float edge=.132+(.076+.026*front)*smoothstep(.012,.136,ax);
+    float waist=.266-.016*front*(1.0-smoothstep(.0,.126,ax));
+    float briefs=smoothstep(edge-.0015,edge+.0015,h)*(1.0-smoothstep(waist-.0015,waist+.0015,h));
+    float bandEdge=.493+.009*front*(1.0-smoothstep(.0,.07,ax));
+    float band=smoothstep(bandEdge-.002,bandEdge+.002,h);
+    float back=1.0-front;
+    float scoop=.59+.071*smoothstep(.0,.085,ax);
+    float strap=smoothstep(.071,.08,ax)*(1.0-smoothstep(.094,.103,ax));
+    float top=mix(.651,.697,back);
+    float neckline=mix(.592+.061*smoothstep(.0,.089,ax),scoop,back);
+    float bra=band*max(1.0-smoothstep(neckline-.002,neckline+.002,h),strap*(1.0-smoothstep(top-.004,top,h)));
+    float trim=1.0-smoothstep(.001,.0035,min(abs(h-edge),min(abs(h-waist),abs(h-bandEdge))));
     vec3 tone=vec3(.792,.548,.416);
-    vec3 cloth=vec3(.74,.77,.83);
-    vec3 paint=mix(tone,cloth,max(briefs,band));
-    diffuseColor.rgb=mix(diffuseColor.rgb,paint,region*(1.0-smoothstep(.532,.55,h)));
+    vec3 cloth=mix(vec3(.258,.109,.154),vec3(.52,.265,.288),trim);
+    float upper=1.0-smoothstep(.701,.734,h);
+    float oldFabric=1.0-smoothstep(.045,.17,diffuseColor.r-diffuseColor.b);
+    float armLimit=1.0-smoothstep(.108,.124,ax);
+    region=mix(region,max(armLimit,oldFabric*(1.0-smoothstep(.14,.161,ax))),smoothstep(.485,.554,h));
+    diffuseColor.rgb=mix(diffuseColor.rgb,mix(tone,cloth,max(briefs,bra)),region*upper);
    `);
   };
   group.add(new THREE.Mesh(geo,mat));
  }
  group.updateMatrixWorld(true);
  return group;
+}
+
+// Fit smooth cross sections over the old fabric folds. Use their derivatives
+// for shading so UV splits and the thigh cut share a continuous normal.
+function contour(y,leg){
+ const bell=(a,w)=>Math.exp(-((y-a)**2)/(2*w*w));
+ if(leg)return [.062+.044*y-.14*y*y,.075+.07*y-.18*y*y,.003-.022*y];
+ return [.091+.048*bell(.205,.092)+.022*bell(.56,.077),
+         .072+.037*bell(.21,.108)+.016*bell(.563,.08),
+         -.006*bell(.23,.085)+.004*bell(.36,.075)];
+}
+function smoothBody(p,sections){
+ const y=p.y,ax=Math.abs(p.x),leg=y<.162;
+ const smooth=THREE.MathUtils.smoothstep;
+ if(y<-.075||y>.528||ax>.175)return [0,0,0,0];
+ const w=leg?smooth(y,-.075,.022)*(1-smooth(y,.116,.162)):
+   smooth(y,.162,.256)*(1-smooth(y,.459,.528));
+ const weight=w*(1-smooth(ax,.149,.175));
+ if(weight<=0)return [0,0,0,0];
+ const side=p.x<0?-1:1;
+ const c=leg?sections[Number(side>0)].c:null;
+ const cx=leg?c.x+side*(.093-y)*.058:0,cz=leg?c.z:0;
+ const [rx,rz,z0]=contour(y,leg);
+ const dx=(p.x-cx)/rx,dz=(p.z-cz-z0)/rz,len=Math.hypot(dx,dz);
+ if(len<.38)return [0,0,0,0];
+ const co=dx/len,si=dz/len;
+ p.x+=weight*(cx+rx*co-p.x);
+ p.z+=weight*(cz+z0+rz*si-p.z);
+ const lo=contour(y-.0005,leg),hi=contour(y+.0005,leg);
+ const nx=co/rx,nz=si/rz;
+ const ny=-nx*((leg?-.058*side:0)+1000*(hi[0]-lo[0])*co)-nz*1000*((hi[1]-lo[1])*si+hi[2]-lo[2]);
+ const mag=Math.hypot(nx,ny,nz);
+ return [nx/mag,ny/mag,nz/mag,weight];
+}
+function blendContours(geometry){
+ const field=geometry.getAttribute('contourNormal');
+ if(!field)return;
+ const normals=geometry.getAttribute('normal'),v=new THREE.Vector3(),t=new THREE.Vector3();
+ for(let i=0;i<field.count;i++){
+  const w=field.getW(i);
+  if(!w)continue;
+  v.fromBufferAttribute(normals,i).lerp(t.fromBufferAttribute(field,i),w).normalize();
+  normals.setXYZ(i,v.x,v.y,v.z);
+ }
+ normals.needsUpdate=true;
 }
