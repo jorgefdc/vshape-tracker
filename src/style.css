@@ -6,3 +6,21 @@
 .quick-actions{display:grid;grid-template-columns:1fr 1.3fr;gap:9px;margin:12px 0}
 .quick-actions button{min-height:52px;white-space:normal;font-size:14px}
 @media(max-width:350px){.quick-actions{grid-template-columns:1fr}}
+
+/* Personal Gorila V.02 — biblioteca compacta, responsiva e acessível. */
+.library-filters{display:grid;gap:8px}.library-filters>.formfield{margin:2px 0}
+.library-filter-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.library-filter-grid select{font-size:12px;text-align:left;padding:10px 5px}
+.library-results{display:grid;gap:9px;margin:12px 0}
+.library-item{background:#162538;border:1px solid #2d445c;border-radius:13px;padding:12px}
+.library-title strong{display:block;font-size:14px;color:#f4f7fc;overflow-wrap:anywhere}
+.library-title small{display:block;font-size:12px;color:#b1c3d7;margin-top:4px}
+.library-meta{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}
+.library-meta span{font-size:11px;background:#263a50;color:#dce7f2;border-radius:7px;padding:5px 7px}
+.library-item>button{width:100%;margin-top:11px}
+.exercise-library.compact{margin:12px 0;max-height:54vh;overflow-y:auto;overscroll-behavior:contain}
+.exercise-library.compact .library-filter-grid{grid-template-columns:1fr 1fr}
+.exercise-library.compact .library-filter-grid select:last-child{grid-column:span 2}
+.bottom{grid-template-columns:repeat(5,minmax(0,1fr))}
+.bottom small{font-size:10px}
+@media(max-width:430px){.library-filter-grid{grid-template-columns:1fr 1fr}.library-filter-grid select:last-child{grid-column:span 2}}
