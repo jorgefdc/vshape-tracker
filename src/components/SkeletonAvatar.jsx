@@ -3,83 +3,95 @@ import * as THREE from 'three';
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {buildAnatomy,LAYERS} from './AnatomyLayers3D.js';
 
-const DEFAULT_LAYERS={bones:true,cartilage:false,tendons:false,muscles:true,organs:false,fat:false,skin:false};
-const readSettings=()=>{
- try{const x=JSON.parse(localStorage.getItem('personal_gorila_avatar_v04'));return {sex:x.sex==='female'?'female':'male',height:Number(x.height)||170,muscle:Number(x.muscle)||55,fat:Number(x.fat)||22,visible:{...DEFAULT_LAYERS,...x.visible}}}
- catch{return {sex:'male',height:170,muscle:55,fat:22,visible:{...DEFAULT_LAYERS}}}
+// An educational, locally generated atlas. No download, personal health inference, or medical accuracy claim.
+const DEFAULT={sex:'male',height:170,muscle:55,fat:22,opacity:65,visible:{bones:true,cartilage:false,tendons:true,muscles:true,organs:false,fat:false,skin:false}};
+const PRESETS={
+ exterior:{skin:true,fat:false,muscles:false,tendons:false,cartilage:false,organs:false,bones:false},
+ muscular:{skin:false,fat:false,muscles:true,tendons:true,cartilage:true,organs:false,bones:true},
+ interno:{skin:false,fat:false,muscles:false,tendons:false,cartilage:true,organs:true,bones:true},
+ composicao:{skin:true,fat:true,muscles:true,tendons:false,cartilage:false,organs:false,bones:false}
 };
+const localKey='personal-gorila-avatar-v04';
+function saved(){try{const d=JSON.parse(localStorage.getItem(localKey));return d&&typeof d==='object'?{...DEFAULT,...d,visible:{...DEFAULT.visible,...d.visible}}:DEFAULT}catch{return DEFAULT}}
 export default function SkeletonAvatar(){
- const ref=useRef(null),objects=useRef(null);
- const [settings,setSettings]=useState(readSettings);
- const [status,setStatus]=useState('Preparando camadas anatômicas…');
- const set=(prop,value)=>setSettings(x=>({...x,[prop]:value}));
- useEffect(()=>{try{localStorage.setItem('personal_gorila_avatar_v04',JSON.stringify(settings))}catch{/* Private mode */}},[settings]);
+ const [config,setConfig]=useState(saved),[message,setMessage]=useState('Preparando visualização anatômica…'),mount=useRef(null),groupsRef=useRef(null);
+ useEffect(()=>{try{localStorage.setItem(localKey,JSON.stringify(config))}catch{}},[config]);
  useEffect(()=>{
-  const mount=ref.current;if(!mount)return;
-  let disposed=false,frame=0,anatomy=null;
-  let renderer;
-  try{renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'low-power'});}catch{setStatus('O dispositivo não conseguiu iniciar WebGL.');return}
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.5));
-  renderer.outputColorSpace=THREE.SRGBColorSpace;
-  mount.appendChild(renderer.domElement);
-  const scene=new THREE.Scene();scene.background=new THREE.Color(0x101a28);
-  const camera=new THREE.PerspectiveCamera(36,1,.05,100);
-  const controls=new OrbitControls(camera,renderer.domElement);controls.enablePan=false;controls.enableDamping=true;controls.minDistance=2;controls.maxDistance=9;
-  scene.add(new THREE.HemisphereLight(0xe4edff,0x334358,2.6));
-  const lamp=new THREE.DirectionalLight(0xffffff,2.3);lamp.position.set(2,4,5);scene.add(lamp);
-  const back=new THREE.DirectionalLight(0x91bad5,.9);back.position.set(-2,3,-4);scene.add(back);
-  function resize(){const width=mount.clientWidth||320,height=mount.clientHeight||420;renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix()}
-  const observer=new ResizeObserver(resize);observer.observe(mount);resize();
-  function rebuild(next){
-   if(anatomy){scene.remove(anatomy.root);anatomy.root.userData.dispose?.()}
-   anatomy=buildAnatomy(next);
-   // Anatomical coordinates range from floor 0 to head 3.4.
-   anatomy.root.position.y=-1.72*next.height/170;
-   Object.entries(anatomy.groups).forEach(([key,g])=>{g.visible=next.visible[key]===true});
-   scene.add(anatomy.root);
-   camera.position.set(0,.05,6.15);
-   controls.target.set(0,0,0);controls.update();
-   setStatus('Modelo educativo interativo. Arraste para girar; amplie com dois dedos.');
+  const node=mount.current;if(!node)return;
+  let renderer,controls,frame=0,observer=null,disposed=false,anatomy;
+  const scene=new THREE.Scene();scene.background=new THREE.Color('#101a28');
+  const camera=new THREE.PerspectiveCamera(36,1,.01,80);
+  try{
+   renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'low-power'});
+   renderer.outputColorSpace=THREE.SRGBColorSpace;
+   renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.4));
+   node.appendChild(renderer.domElement);
+   scene.add(new THREE.HemisphereLight(0xe7f1ff,0x27354b,2.4));
+   const light=new THREE.DirectionalLight(0xffe8c6,2.2);light.position.set(2,5,5);scene.add(light);
+   const rim=new THREE.DirectionalLight(0x92bde3,1);rim.position.set(-3,2,-4);scene.add(rim);
+   anatomy=buildAnatomy({sex:config.sex,height:config.height,muscle:config.muscle,fat:config.fat});
+   scene.add(anatomy.root);groupsRef.current=anatomy.groups;
+   const bounds=new THREE.Box3().setFromObject(anatomy.root),center=bounds.getCenter(new THREE.Vector3()),size=bounds.getSize(new THREE.Vector3());
+   anatomy.root.position.sub(center);
+   camera.position.set(0,size.y*.12,size.y*1.95);
+   controls=new OrbitControls(camera,renderer.domElement);
+   controls.enableDamping=true;controls.dampingFactor=.09;controls.enablePan=false;
+   controls.minDistance=size.y*.6;controls.maxDistance=size.y*3.7;controls.target.set(0,0,0);controls.update();
+   const resize=()=>{if(disposed)return;const w=node.clientWidth||320,h=node.clientHeight||420;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()};
+   if(typeof ResizeObserver!=='undefined'){observer=new ResizeObserver(resize);observer.observe(node)}else window.addEventListener('resize',resize);
+   resize();
+   const draw=()=>{if(disposed)return;frame=requestAnimationFrame(draw);controls.update();renderer.render(scene,camera)};draw();
+   setMessage('Modelo anatômico ilustrativo pronto. Arraste para girar e amplie com dois dedos.');
+  }catch(err){setMessage('O dispositivo não conseguiu iniciar o visualizador 3D. Tente um navegador com WebGL.');}
+  return ()=>{disposed=true;cancelAnimationFrame(frame);observer?.disconnect();controls?.dispose();if(anatomy){scene.remove(anatomy.root);anatomy.root.userData.dispose?.();}groupsRef.current=null;renderer?.dispose();renderer?.domElement?.remove()};
+ },[config.sex,config.height,config.muscle,config.fat]);
+ useEffect(()=>{
+  if(!groupsRef.current)return;
+  for(const layer of LAYERS){
+   const group=groupsRef.current[layer.id];if(!group)continue;
+   group.visible=!!config.visible[layer.id];
+   if(layer.id==='bones')continue;
+   group.traverse(obj=>{if(!obj.isMesh)return;
+    // Preserve each material's anatomical base transparency.
+    const mat=obj.material;
+    if(mat.userData.baseOpacity===undefined)mat.userData.baseOpacity=mat.opacity;
+    const factor=layer.id==='skin'||layer.id==='fat'?config.opacity/100:1;
+    mat.opacity=mat.userData.baseOpacity*factor;mat.transparent=mat.opacity<1;mat.depthWrite=mat.opacity>=1;
+   });
   }
-  objects.current={rebuild,updateVisibility:(visible)=>{if(!anatomy)return;Object.entries(anatomy.groups).forEach(([key,g])=>g.visible=visible[key]===true)}};
-  rebuild(settings);
-  function animate(){if(disposed)return;frame=requestAnimationFrame(animate);controls.update();renderer.render(scene,camera)}animate();
-  return ()=>{disposed=true;cancelAnimationFrame(frame);observer.disconnect();controls.dispose();if(anatomy){scene.remove(anatomy.root);anatomy.root.userData.dispose?.()}renderer.dispose();renderer.domElement.remove();objects.current=null};
- },[]);
- useEffect(()=>{objects.current?.rebuild(settings)},[settings.sex,settings.height,settings.muscle,settings.fat]);
- useEffect(()=>{objects.current?.updateVisibility(settings.visible)},[settings.visible]);
- const toggle=(id)=>setSettings(x=>({...x,visible:{...x.visible,[id]:!x.visible[id]}}));
+ },[config]);
+ function choosePreset(id){setConfig(c=>({...c,visible:{...PRESETS[id]}}))}
  return <section className="card avatar-card">
   <h2>Avatar anatômico 3D</h2>
-  <p className="hint">Explore estruturas do corpo com camadas independentes. É uma representação esquemática educativa, não uma reconstrução médica ou medição do seu corpo.</p>
-  <div className="avatar-fields">
-   <label className="hint">Modelo corporal
-    <select value={settings.sex} onChange={e=>set('sex',e.target.value)}>
-     <option value="male">Masculino</option><option value="female">Feminino</option>
-    </select>
-   </label>
-   <label className="hint">Altura de referência: {settings.height} cm
-    <input type="range" min="145" max="200" step="1" value={settings.height} onChange={e=>set('height',Number(e.target.value))}/>
-   </label>
-   <label className="hint">Volume muscular ilustrativo: {settings.muscle}%
-    <input type="range" min="10" max="100" step="5" value={settings.muscle} onChange={e=>set('muscle',Number(e.target.value))}/>
-   </label>
-   <label className="hint">Gordura ilustrativa: {settings.fat}%
-    <input type="range" min="5" max="50" step="1" value={settings.fat} onChange={e=>set('fat',Number(e.target.value))}/>
-   </label>
+  <p className="hint">Camadas didáticas independentes. O modelo é esquemático e não representa fielmente todas as estruturas ou uma anatomia individual.</p>
+  <div className="avatar-choices" role="group" aria-label="Modelo anatômico">
+   <button className={config.sex==='male'?'primary':'outline'} onClick={()=>setConfig(c=>({...c,sex:'male'}))}>Masculino</button>
+   <button className={config.sex==='female'?'primary':'outline'} onClick={()=>setConfig(c=>({...c,sex:'female'}))}>Feminino</button>
   </div>
-  <div className="avatar-layer-switches" aria-label="Camadas anatômicas">
-   {LAYERS.map(layer=><label key={layer.id} className={settings.visible[layer.id]?'avatar-layer checked':'avatar-layer'}>
-    <input type="checkbox" checked={!!settings.visible[layer.id]} onChange={()=>toggle(layer.id)}/>
-    <span className="avatar-layer-swatch" style={{background:layer.color}}/>{layer.label}
-   </label>)}
+  <div ref={mount} className="avatar-viewport" aria-label="Visualização tridimensional didática de corpo humano com camadas anatômicas"/>
+  <p className="avatar-status" role="status">{message}</p>
+  <div className="avatar-presets">
+   <button className="outline" onClick={()=>choosePreset('exterior')}>Externo</button>
+   <button className="outline" onClick={()=>choosePreset('muscular')}>Muscular</button>
+   <button className="outline" onClick={()=>choosePreset('interno')}>Interno</button>
+   <button className="outline" onClick={()=>choosePreset('composicao')}>Composição</button>
   </div>
-  <div ref={ref} className="avatar-viewport" aria-label="Modelo anatômico tridimensional com camadas ajustáveis"/>
-  <p className="avatar-status" role="status">{status}</p>
-  <p className="hint">As estruturas podem se sobrepor. Oculte a pele e a gordura para visualizar os músculos; oculte os músculos para examinar órgãos, tendões e esqueleto.</p>
-  <p className="hint">As diferenças entre modelos masculino e feminino são médias ilustrativas de ombros, pelve e distribuição externa. Existe ampla variação individual; os controles não estimam percentual real de gordura ou massa muscular.</p>
-  <details className="avatar-credit"><summary>Limitações e fonte</summary>
-   <p>Camadas tridimensionais esquemáticas produzidas no próprio aplicativo com Three.js. O esqueleto original do Personal Gorila foi preservado e adaptado. Não indicado para diagnóstico, planejamento clínico ou avaliação corporal precisa.</p>
+  <h3>Camadas visíveis</h3>
+  <div className="avatar-layers">{LAYERS.map(item=><label key={item.id} className="avatar-layer">
+   <input type="checkbox" checked={!!config.visible[item.id]} onChange={e=>setConfig(c=>({...c,visible:{...c.visible,[item.id]:e.target.checked}}))}/>
+   <span className="avatar-dot" style={{background:item.color}}/>
+   <span>{item.label}</span>
+  </label>)}</div>
+  <label className="avatar-range">Transparência da pele e gordura: {config.opacity}%
+   <input type="range" min="15" max="100" step="5" value={config.opacity} onChange={e=>setConfig(c=>({...c,opacity:Number(e.target.value)}))}/>
+  </label>
+  <details className="avatar-advanced"><summary>Personalizar proporções</summary>
+   <p className="hint">Diferenças de proporções são médias ilustrativas e não determinam o corpo de uma pessoa.</p>
+   <label>Altura de referência: {config.height} cm<input type="range" min="140" max="205" step="1" value={config.height} onChange={e=>setConfig(c=>({...c,height:Number(e.target.value)}))}/></label>
+   <label>Volume muscular ilustrativo: {config.muscle}%<input type="range" min="0" max="100" step="5" value={config.muscle} onChange={e=>setConfig(c=>({...c,muscle:Number(e.target.value)}))}/></label>
+   <label>Gordura ilustrativa: {config.fat}%<input type="range" min="5" max="55" step="1" value={config.fat} onChange={e=>setConfig(c=>({...c,fat:Number(e.target.value)}))}/></label>
   </details>
+  <p className="hint">Esta visualização não calcula percentual de gordura, massa muscular ou medidas reais. Todos os elementos são gerados no próprio aparelho e podem funcionar offline após o aplicativo estar armazenado.</p>
+  <details className="avatar-credit"><summary>Origem do modelo</summary><p>Atlas geométrico ilustrativo gerado pelo próprio aplicativo com Three.js, aproveitando o esqueleto interno anterior. Não utiliza nem afirma possuir um atlas médico de tecidos reais.</p></details>
  </section>;
 }
