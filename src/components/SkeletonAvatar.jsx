@@ -14,8 +14,9 @@ async function loadSkeletonBytes(){
   if(hit)return hit.arrayBuffer();
   const response=await fetch(MODEL_URL,{mode:'cors'});
   if(!response.ok)throw new Error('Falha ao buscar modelo externo');
-  await cache.put(modelRequest(),response.clone());
-  return response.arrayBuffer();
+  const bytes=await response.arrayBuffer();
+  try{await cache.put(modelRequest(),new Response(bytes,{headers:{'Content-Type':'model/gltf-binary'}}))}catch{/* Model is still usable online if cache storage is denied. */}
+  return bytes;
  }
  const response=await fetch(MODEL_URL);
  if(!response.ok)throw new Error('Arquivo 3D indisponível');
@@ -32,7 +33,7 @@ function release(root){
  root?.userData?.dispose?.();
 }
 export default function SkeletonAvatar(){
- const mount=useRef(null),[status,setStatus]=useState('Carregando esqueleto 3D…'),[source,setSource]=useState(''),[angle,setAngle]=useState('frente');
+ const mount=useRef(null),[status,setStatus]=useState('Carregando esqueleto 3D…'),[source,setSource]=useState('');
  useEffect(()=>{
   const node=mount.current;if(!node)return;
   let disposed=false,sceneRoot=null,animation=null,frame=0;
@@ -85,9 +86,6 @@ export default function SkeletonAvatar(){
   }).catch(fallback);
   return ()=>{disposed=true;cancelAnimationFrame(frame);observer.disconnect();controls.dispose();animation?.stopAllAction();if(sceneRoot)release(sceneRoot);renderer.dispose();renderer.domElement.remove()};
  },[]);
- // A view change can be handled without unmounting the Three.js canvas.
- const rotationTarget=angle==='costas'?Math.PI:angle==='lado'?Math.PI/2:0;
- useEffect(()=>{const node=mount.current;if(!node)return;const canvas=node.querySelector('canvas');if(canvas)canvas.style.setProperty('--avatar-view',String(rotationTarget))},[rotationTarget]);
  return <section className="card avatar-card">
    <h2>Avatar anatômico 3D</h2>
    <p className="hint">Visualização do esqueleto humano para explorar postura e anatomia. Não representa o desenvolvimento muscular individual.</p>
