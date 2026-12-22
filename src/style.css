@@ -47,3 +47,18 @@
 .avatar-layer input{accent-color:#f2c43d;width:15px;height:15px}
 .avatar-layer-swatch{width:11px;height:11px;border-radius:50%;border:1px solid #ffffff66}
 @media(max-width:420px){.avatar-fields{grid-template-columns:1fr}.avatar-viewport{height:395px}}
+
+/* V.04: anatomy layer controls */
+.avatar-choices{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.avatar-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:14px 0}
+.avatar-presets button{font-size:12px;padding:9px 4px}
+.avatar-card h3{font-size:15px;margin:15px 0 9px}
+.avatar-layers{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.avatar-layer{display:flex;align-items:center;gap:8px;background:#1d2c40;border:1px solid #34475d;border-radius:10px;padding:11px 9px;font-size:13px}
+.avatar-layer input{accent-color:#f2c43d;min-width:17px;min-height:17px}
+.avatar-dot{width:11px;height:11px;border-radius:50%;flex-shrink:0}
+.avatar-range,.avatar-advanced label{display:grid;gap:6px;font-size:13px;color:#c4d0df;margin:14px 0}
+.avatar-range input,.avatar-advanced input{width:100%;accent-color:#f2c43d}
+.avatar-advanced{padding:12px 0;border-top:1px solid #34475d}
+.avatar-advanced summary{font-size:14px;color:#f2c43d}
+@media(max-width:370px){.avatar-presets{grid-template-columns:1fr 1fr}.avatar-layers{grid-template-columns:1fr}}
