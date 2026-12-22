@@ -35,3 +35,15 @@
 .bottom{grid-template-columns:repeat(6,minmax(0,1fr))}
 .bottom small{font-size:10px}
 @media(max-width:390px){.bottom small{font-size:9px}.avatar-viewport{height:360px}}
+
+/* V.04 - anatomical layers */
+.avatar-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+.avatar-fields label{display:flex;flex-direction:column;gap:7px;background:#101b2b;border:1px solid #30465e;padding:10px;border-radius:11px;line-height:1.45}
+.avatar-fields select{text-align:left;font-size:14px;min-height:40px}
+.avatar-fields input[type=range]{width:100%;accent-color:#f2c43d;min-height:30px}
+.avatar-layer-switches{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.avatar-layer{display:inline-flex;align-items:center;gap:6px;background:#172438;color:#d0deec;border:1px solid #3b5066;padding:9px;border-radius:10px;font-size:12px;cursor:pointer;user-select:none}
+.avatar-layer.checked{border-color:#f2c43d;color:#fff;background:#2b2d2c}
+.avatar-layer input{accent-color:#f2c43d;width:15px;height:15px}
+.avatar-layer-swatch{width:11px;height:11px;border-radius:50%;border:1px solid #ffffff66}
+@media(max-width:420px){.avatar-fields{grid-template-columns:1fr}.avatar-viewport{height:395px}}
