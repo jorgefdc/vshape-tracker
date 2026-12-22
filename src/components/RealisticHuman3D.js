@@ -138,74 +138,131 @@ export const MODEL_PROVENANCE={
  female:'https://mint.gg/pt/modelos-3d-gratis/corpo-feminino-realista'
 };
 
-// The Mint female asset ends at mid-thigh. Sample its two cut surfaces
-// before fitting the lower limbs in the same coordinate system.
+
+// Cut both thighs above the old hem. Reuse every cut edge as the first
+// strip of the extension, including vertices introduced by triangulation.
 function finishLegs(root,bounds){
- const H=bounds.max.y-bounds.min.y, mid=bounds.getCenter(new THREE.Vector3());
- const points=[[],[]], texels=[];
- const v=new THREE.Vector3();
+ const H=bounds.max.y-bounds.min.y,mid=bounds.getCenter(new THREE.Vector3());
+ const origin=new THREE.Vector3(mid.x,bounds.min.y,mid.z);
+ const cut=.093017,parts=[],rings=[[],[]],group=new THREE.Group();
+ const local=p=>p.sub(origin).divideScalar(H);
  root.traverse(m=>{
-  if(!m.isMesh)return;
-  const {position,uv}=m.geometry.attributes;
-  for(let i=0;i<position.count;i++){
-   m.getVertexPosition(i,v).applyMatrix4(m.matrixWorld);
-   const y=(v.y-bounds.min.y)/H, x=(v.x-mid.x)/H;
-   if(y>.055||Math.abs(x)>.195)continue;
-   points[Number(x>0)].push(v.clone());
-   if(y>.019&&uv&&m.material.map)texels.push([m.material.map,new THREE.Vector2().fromBufferAttribute(uv,i)]);
+  if(!m.isMesh||!m.geometry.attributes.position)return;
+  const g=m.geometry,uv=g.attributes.uv,ids=g.index?.array;
+  const vertices=[],faces=[],edges=[],crossings=new Map(),weld=new Map();
+  for(let i=0;i<g.attributes.position.count;i++){
+   const p=local(m.getVertexPosition(i,new THREE.Vector3()).applyMatrix4(m.matrixWorld));
+   vertices.push({p,u:uv?new THREE.Vector2().fromBufferAttribute(uv,i):new THREE.Vector2()});
   }
- });
- const skin=new THREE.MeshStandardMaterial({color:0xe9bfa6,roughness:.76});
- try{
-  const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
-  const ctx=canvas.getContext('2d',{willReadFrequently:true});
-  const map=texels[0][0];ctx.drawImage(map.image,0,0,256,256);
-  const pixels=ctx.getImageData(0,0,256,256).data, samples=[];
-  for(const [texture,uv] of texels){
-   if(texture!==map)continue;
-   map.transformUv(uv);
-   const i=4*(Math.floor(uv.y*256)*256+Math.floor(uv.x*256));
-   const [r,g,b]=pixels.subarray(i,i+3);
-   if(r>132&&r>b+12&&g>b&&g>85)samples.push((r<<16)+(g<<8)+b);
-  }
-  if(samples.length)skin.color.setHex(samples.sort((a,b)=>a-b)[Math.floor(samples.length*.5)]);
- }catch{/* Use the neutral skin swatch if pixels are unavailable. */}
- const shoe=new THREE.MeshStandardMaterial({color:0xe4e7ec,roughness:.76});
- const sole=new THREE.MeshStandardMaterial({color:0x626979,roughness:.9});
- const group=new THREE.Group();
- group.add(root);
- const L=H*.52;
- for(let k=0;k<2;k++){
-  const sign=k?1:-1;
-  const box=new THREE.Box3().setFromPoints(points[k]);
-  const size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
-  const rx=size.x/H>.065&&size.x/H<.16?size.x*.5:H*.059;
-  const rz=size.z/H>.07&&size.z/H<.21?size.z*.5:H*.074;
-  const cx=Math.abs(center.x-mid.x)/H>.045?center.x:mid.x+sign*H*.09;
-  const cz=points[k].length?center.z:mid.z;
-  // Each section describes height from floor, radii, lateral and forward offsets.
-  function surface(rows,material){
-   const curves=[1,2,3,4].map(d=>new THREE.CatmullRomCurve3(rows.map(row=>new THREE.Vector3(row[0],row[d],0)),false,'catmullrom',.38));
-   const verts=[],indices=[],N=48,M=(rows.length-1)*5;
-   for(let i=0;i<=M;i++){
-    const [a,b,u,f]=curves.map(curve=>curve.getPoint(i/M));
-    for(let j=0;j<N;j++){
-     const t=j*2*Math.PI/N;
-     const z=b.y*Math.sin(t);
-     verts.push(cx+rx*(u.y*sign+a.y*Math.cos(t)+sign*.09*z),bounds.min.y+L*(a.x-1),cz+rz*(f.y+z));
-     if(i){
-      const p=(i-1)*N+j,q=(i-1)*N+(j+1)%N;
-      indices.push(p,p+N,q,q,p+N,q+N);
-     }
-    }
+  function split(i,j){
+   const key=Math.min(i,j)+':'+Math.max(i,j);
+   if(crossings.has(key))return crossings.get(key);
+   const a=vertices[i],b=vertices[j],t=(cut-a.p.y)/(b.p.y-a.p.y);
+   const p=a.p.clone().lerp(b.p,t);p.y=cut;
+   const tag=Math.round(p.x*1e6)+':'+Math.round(p.z*1e6);
+   if(!weld.has(tag)){
+    weld.set(tag,vertices.length);vertices.push({p,u:a.u.clone().lerp(b.u,t)});
+    rings[Number(p.x>0)].push(p);
    }
-   const geo=new THREE.BufferGeometry();
-   geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(indices);geo.computeVertexNormals();
-   group.add(new THREE.Mesh(geo,material));
+   const id=weld.get(tag);crossings.set(key,id);return id;
   }
-  surface([[.055,.2,.23,.22,.02],[.105,.39,.37,.21,.01],[.16,.42,.39,.21,0],[.21,.38,.36,.2,-.02],[.33,.46,.45,.19,-.07],[.49,.66,.61,.16,-.12],[.56,.69,.64,.13,-.1],[.65,.61,.55,.1,-.02],[.71,.56,.52,.08,.065],[.76,.6,.57,.07,.1],[.81,.62,.6,.06,.07],[.9,.78,.78,.03,.015],[.98,.94,.93,0,0],[1.035,1,1,0,0],[1.075,.82,.82,0,0],[1.09,.01,.01,0,0]],skin);
-  surface([[.018,.48,.94,.22,.49],[.045,.55,1.03,.22,.49],[.085,.54,.98,.22,.46],[.104,.5,.79,.22,.28],[.14,.46,.48,.22,0],[.154,.43,.42,.22,0],[.157,.31,.31,.22,0]],shoe);
-  surface([[0,0,0,.22,.49],[.004,.52,1,.22,.49],[.025,.57,1.06,.22,.49],[.044,.56,1.05,.22,.49],[.046,.49,.98,.22,.49]],sole);
+  const count=ids?ids.length:vertices.length;
+  for(let i=0;i<count;i+=3){
+   const tri=[0,1,2].map(j=>ids?ids[i+j]:i+j);
+   const poly=[];
+   for(let j=0;j<3;j++){
+    const a=tri[j],b=tri[(j+1)%3];
+    const keep=id=>vertices[id].p.y>=cut||Math.abs(vertices[id].p.x)>.214;
+    if(keep(a))poly.push(a);
+    if(keep(a)!==keep(b)&&vertices[a].p.y!==vertices[b].p.y)poly.push(split(a,b));
+   }
+   for(let j=2;j<poly.length;j++)faces.push(poly[0],poly[j-1],poly[j]);
+   for(let j=0;j<poly.length;j++){
+    const a=poly[j],b=poly[(j+1)%poly.length];
+    if(a!==b&&vertices[a].p.y===cut&&vertices[b].p.y===cut)edges.push([a,b]);
+   }
+  }
+  parts.push({m,vertices,faces,edges});
+ });
+ if(rings.some(r=>r.length<5))throw Error('Contorno das coxas incompleto');
+ const sections=rings.map(r=>{
+  const box=new THREE.Box3().setFromPoints(r);
+  return {c:box.getCenter(new THREE.Vector3()),r:box.getSize(new THREE.Vector3()).multiplyScalar(.5)};
+ });
+ // Height, transverse radius, depth, lateral drift, forward offset.
+ const rows=[[.093,1,1,0,0],[.066,.979,.98,.003,0],[.014,.906,.906,.008,.003],
+ [-.052,.77,.765,.014,.009],[-.106,.63,.61,.017,.015],[-.139,.595,.57,.017,.017],
+ [-.164,.57,.55,.017,.012],[-.19,.535,.52,.018,.002],[-.226,.602,.596,.024,-.009],
+ [-.263,.61,.605,.029,-.015],[-.31,.534,.542,.031,-.016],[-.38,.372,.393,.031,-.012],
+ [-.424,.315,.331,.032,-.008],[-.447,.345,.356,.033,-.004],[-.462,.34,.42,.034,.002],
+ [-.478,.38,.612,.035,.014],[-.493,.52,.977,.04,.039],[-.507,.58,1.08,.042,.046],
+ [-.518,.542,1.037,.042,.047],[-.523,.45,.93,.042,.047]];
+ const curves=[1,2,3,4].map(k=>new THREE.CatmullRomCurve3(rows.map(row=>new THREE.Vector3(row[0],row[k],0)),false,'catmullrom',.42));
+ const bands=Array.from({length:(rows.length-1)*4},(_,i)=>curves.map(c=>c.getPoint((i+1)/((rows.length-1)*4))));
+ for(const {m,vertices,faces,edges} of parts){
+  if(!faces.length)continue;
+  const paths=new Map(),tips=[];
+  function path(id){
+   if(paths.has(id))return paths.get(id);
+   const {p,u}=vertices[id],k=Number(p.x>0),sign=k?1:-1,{c,r}=sections[k];
+   const dx=p.x-c.x,dz=p.z-c.z,angle=Math.atan2(dz/r.z,dx/r.x);
+   const line=[id];
+   for(const [a,b,l,f] of bands){
+    const blend=THREE.MathUtils.smoothstep(cut-a.x,0,.105);
+    const x=THREE.MathUtils.lerp(dx,r.x*Math.cos(angle),blend);
+    const z=THREE.MathUtils.lerp(dz,r.z*Math.sin(angle),blend);
+    const pos=new THREE.Vector3(c.x+x*a.y+sign*(l.y+f.y*.11+z*.08*Math.min(1,f.y*16)),a.x,c.z+z*b.y+f.y);
+    line.push(vertices.length);vertices.push({p:pos,u});
+   }
+   if(tips[k]===undefined){tips[k]=vertices.length;vertices.push({p:new THREE.Vector3(c.x+.047*sign,-.524,c.z+.047),u})}
+   line.push(tips[k]);paths.set(id,line);return line;
+  }
+  for(const [i,j] of edges){
+   const a=path(i),b=path(j);
+   for(let k=1;k<a.length;k++){
+    faces.push(b[k-1],a[k-1],a[k]);
+    if(a[k]!==b[k])faces.push(b[k-1],a[k],b[k]);
+   }
+  }
+  const pos=[],tex=[],rest=[],remap=new Map();
+  const indices=faces.map(id=>{
+   if(remap.has(id))return remap.get(id);
+   const {p,u}=vertices[id],idx=pos.length/3;
+   remap.set(id,idx);
+   const y=p.y;
+   // Smooth away the old shirt hem without touching arms or hands.
+   if(y>.20&&y<.41&&Math.abs(p.x)<.165){
+    const weight=THREE.MathUtils.smoothstep(y,.20,.27)*(1-THREE.MathUtils.smoothstep(y,.31,.41));
+    const radius=.13-.043*THREE.MathUtils.smoothstep(y,.2,.41);
+    const d=Math.hypot(p.x/radius,p.z/(radius*.81));
+    if(d>.5){const scale=1+weight*(1/d-1);p.x*=scale;p.z*=scale}
+   }
+   rest.push(p.x,p.y,p.z);tex.push(u.x,u.y);
+   pos.push(p.x*H+origin.x,p.y*H+origin.y,p.z*H+origin.z);
+   return idx;
+  });
+  const geo=new THREE.BufferGeometry();
+  for(const [key,data,n] of [['position',pos,3],['uv',tex,2],['restBody',rest,3]])geo.setAttribute(key,new THREE.Float32BufferAttribute(data,n));
+  geo.setIndex(indices);geo.computeVertexNormals();
+  const src=Array.isArray(m.material)?m.material[0]:m.material;
+  const mat=new THREE.MeshStandardMaterial({map:src.map||null,color:src.color,roughness:.8,side:THREE.DoubleSide});
+  mat.onBeforeCompile=shader=>{
+   shader.vertexShader='attribute vec3 restBody; varying vec3 bodyCoord;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nbodyCoord=restBody;');
+   shader.fragmentShader='varying vec3 bodyCoord;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+    #include <map_fragment>
+    float ax=abs(bodyCoord.x), h=bodyCoord.y;
+    float trunk=1.0-smoothstep(.158,.18,ax);
+    float region=max(1.0-smoothstep(-.01,.0,h),trunk);
+    float edge=.126+.096*smoothstep(.014,.136,ax);
+    float briefs=smoothstep(edge-.002,edge+.002,h)*(1.0-smoothstep(.258,.262,h));
+    float band=smoothstep(.481,.485,h)*(1.0-smoothstep(.535,.55,h));
+    vec3 tone=vec3(.792,.548,.416);
+    vec3 cloth=vec3(.74,.77,.83);
+    vec3 paint=mix(tone,cloth,max(briefs,band));
+    diffuseColor.rgb=mix(diffuseColor.rgb,paint,region*(1.0-smoothstep(.532,.55,h)));
+   `);
+  };
+  group.add(new THREE.Mesh(geo,mat));
  }
  group.updateMatrixWorld(true);
  return group;
