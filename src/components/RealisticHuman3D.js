@@ -14,6 +14,33 @@ const CACHE_NAME='personal-gorila-modelos-cc0-v06';
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
 const gaussian=(t,center,width)=>Math.exp(-.5*Math.pow((t-center)/width,2));
 const measure=(values,base,key)=>clamp((Number(values[key])||base[key])/base[key],.75,1.28);
+
+// Detect cropped/incomplete exports before showing them in the avatar.
+// Two separated legs must be present in the lower-body band of the normalized world bounding box.
+function hasCompleteLegs(root){
+ root.updateMatrixWorld(true);
+ const box=new THREE.Box3().setFromObject(root);
+ const size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
+ if(!Number.isFinite(size.y)||size.y<=0||size.y/Math.max(size.x,size.z)<1.4)return false;
+ let left=0,right=0,total=0;
+ const point=new THREE.Vector3();
+ root.traverse(obj=>{
+  if(!obj.isMesh||!obj.geometry?.attributes?.position)return;
+  const positions=obj.geometry.attributes.position;
+  const stride=Math.max(1,Math.floor(positions.count/6000));
+  for(let i=0;i<positions.count;i+=stride){
+   point.fromBufferAttribute(positions,i).applyMatrix4(obj.matrixWorld);
+   const yn=(point.y-box.min.y)/size.y;
+   if(yn<.12||yn>.36)continue;
+   total++;
+   const xn=(point.x-center.x)/size.x;
+   if(xn<-.065)left++;
+   if(xn>.065)right++;
+  }
+ });
+ return total>=30&&left>=12&&right>=12;
+}
+
 export async function loadRealisticHuman(sex){
  const url=SOURCES[sex==='female'?'female':'male'];
  let buffer;
@@ -42,6 +69,7 @@ export async function loadRealisticHuman(sex){
  const bounds=new THREE.Box3().setFromObject(root);
  const size=bounds.getSize(new THREE.Vector3());
  if(!(size.y>0.2))throw new Error('Modelo humano 3D inválido');
+ if(!hasCompleteLegs(root)){disposeRealisticHuman(root);throw new Error('Modelo GLB cortado: pernas ausentes ou malha incompatível')}
  const references=[];
  root.traverse(obj=>{
   if(!obj.isMesh||obj.isSkinnedMesh||!obj.geometry?.attributes?.position)return;
