@@ -63,13 +63,16 @@ export async function loadRealisticHuman(sex){
  }
  const gltf=await new Promise((resolve,reject)=>new GLTFLoader().parse(buffer,'',resolve,reject));
  if(!gltf.scene)throw new Error('GLB sem malha humana');
- const root=gltf.scene;
+ let root=gltf.scene;
  // Hold immutable vertex snapshots so edits do not accumulate distortions.
  root.updateMatrixWorld(true);
  const bounds=new THREE.Box3().setFromObject(root);
  const size=bounds.getSize(new THREE.Vector3());
  if(!(size.y>0.2))throw new Error('Modelo humano 3D inválido');
- if(!hasCompleteLegs(root)){disposeRealisticHuman(root);throw new Error('Modelo GLB cortado: pernas ausentes ou malha incompatível')}
+ if(sex==='female'&&(size.y/size.x<1.85||!hasCompleteLegs(root))){
+  root=finishLegs(root,bounds);
+  bounds.setFromObject(root);
+ }else if(!hasCompleteLegs(root)){disposeRealisticHuman(root);throw new Error('Modelo GLB cortado: pernas ausentes ou malha incompatível')}
  const references=[];
  root.traverse(obj=>{
   if(!obj.isMesh||obj.isSkinnedMesh||!obj.geometry?.attributes?.position)return;
@@ -134,3 +137,76 @@ export const MODEL_PROVENANCE={
  male:'https://mint.gg/pt/modelos-3d-gratis/corpo-masculino-realista',
  female:'https://mint.gg/pt/modelos-3d-gratis/corpo-feminino-realista'
 };
+
+// The Mint female asset ends at mid-thigh. Sample its two cut surfaces
+// before fitting the lower limbs in the same coordinate system.
+function finishLegs(root,bounds){
+ const H=bounds.max.y-bounds.min.y, mid=bounds.getCenter(new THREE.Vector3());
+ const points=[[],[]], texels=[];
+ const v=new THREE.Vector3();
+ root.traverse(m=>{
+  if(!m.isMesh)return;
+  const {position,uv}=m.geometry.attributes;
+  for(let i=0;i<position.count;i++){
+   m.getVertexPosition(i,v).applyMatrix4(m.matrixWorld);
+   const y=(v.y-bounds.min.y)/H, x=(v.x-mid.x)/H;
+   if(y>.055||Math.abs(x)>.195)continue;
+   points[Number(x>0)].push(v.clone());
+   if(y>.019&&uv&&m.material.map)texels.push([m.material.map,new THREE.Vector2().fromBufferAttribute(uv,i)]);
+  }
+ });
+ const skin=new THREE.MeshStandardMaterial({color:0xe9bfa6,roughness:.76});
+ try{
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=256;
+  const ctx=canvas.getContext('2d',{willReadFrequently:true});
+  const map=texels[0][0];ctx.drawImage(map.image,0,0,256,256);
+  const pixels=ctx.getImageData(0,0,256,256).data, samples=[];
+  for(const [texture,uv] of texels){
+   if(texture!==map)continue;
+   map.transformUv(uv);
+   const i=4*(Math.floor(uv.y*256)*256+Math.floor(uv.x*256));
+   const [r,g,b]=pixels.subarray(i,i+3);
+   if(r>132&&r>b+12&&g>b&&g>85)samples.push((r<<16)+(g<<8)+b);
+  }
+  if(samples.length)skin.color.setHex(samples.sort((a,b)=>a-b)[Math.floor(samples.length*.5)]);
+ }catch{/* Use the neutral skin swatch if pixels are unavailable. */}
+ const shoe=new THREE.MeshStandardMaterial({color:0xe4e7ec,roughness:.76});
+ const sole=new THREE.MeshStandardMaterial({color:0x626979,roughness:.9});
+ const group=new THREE.Group();
+ group.add(root);
+ const L=H*.52;
+ for(let k=0;k<2;k++){
+  const sign=k?1:-1;
+  const box=new THREE.Box3().setFromPoints(points[k]);
+  const size=box.getSize(new THREE.Vector3()),center=box.getCenter(new THREE.Vector3());
+  const rx=size.x/H>.065&&size.x/H<.16?size.x*.5:H*.059;
+  const rz=size.z/H>.07&&size.z/H<.21?size.z*.5:H*.074;
+  const cx=Math.abs(center.x-mid.x)/H>.045?center.x:mid.x+sign*H*.09;
+  const cz=points[k].length?center.z:mid.z;
+  // Each section describes height from floor, radii, lateral and forward offsets.
+  function surface(rows,material){
+   const curves=[1,2,3,4].map(d=>new THREE.CatmullRomCurve3(rows.map(row=>new THREE.Vector3(row[0],row[d],0)),false,'catmullrom',.38));
+   const verts=[],indices=[],N=48,M=(rows.length-1)*5;
+   for(let i=0;i<=M;i++){
+    const [a,b,u,f]=curves.map(curve=>curve.getPoint(i/M));
+    for(let j=0;j<N;j++){
+     const t=j*2*Math.PI/N;
+     const z=b.y*Math.sin(t);
+     verts.push(cx+rx*(u.y*sign+a.y*Math.cos(t)+sign*.09*z),bounds.min.y+L*(a.x-1),cz+rz*(f.y+z));
+     if(i){
+      const p=(i-1)*N+j,q=(i-1)*N+(j+1)%N;
+      indices.push(p,p+N,q,q,p+N,q+N);
+     }
+    }
+   }
+   const geo=new THREE.BufferGeometry();
+   geo.setAttribute('position',new THREE.Float32BufferAttribute(verts,3));geo.setIndex(indices);geo.computeVertexNormals();
+   group.add(new THREE.Mesh(geo,material));
+  }
+  surface([[.055,.2,.23,.22,.02],[.105,.39,.37,.21,.01],[.16,.42,.39,.21,0],[.21,.38,.36,.2,-.02],[.33,.46,.45,.19,-.07],[.49,.66,.61,.16,-.12],[.56,.69,.64,.13,-.1],[.65,.61,.55,.1,-.02],[.71,.56,.52,.08,.065],[.76,.6,.57,.07,.1],[.81,.62,.6,.06,.07],[.9,.78,.78,.03,.015],[.98,.94,.93,0,0],[1.035,1,1,0,0],[1.075,.82,.82,0,0],[1.09,.01,.01,0,0]],skin);
+  surface([[.018,.48,.94,.22,.49],[.045,.55,1.03,.22,.49],[.085,.54,.98,.22,.46],[.104,.5,.79,.22,.28],[.14,.46,.48,.22,0],[.154,.43,.42,.22,0],[.157,.31,.31,.22,0]],shoe);
+  surface([[0,0,0,.22,.49],[.004,.52,1,.22,.49],[.025,.57,1.06,.22,.49],[.044,.56,1.05,.22,.49],[.046,.49,.98,.22,.49]],sole);
+ }
+ group.updateMatrixWorld(true);
+ return group;
+}
