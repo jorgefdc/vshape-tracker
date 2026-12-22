@@ -70,11 +70,7 @@ export default function SkeletonAvatar({records=[],onSave}){
    const loop=()=>{if(disposed)return;frame=requestAnimationFrame(loop);controls.update();renderer.render(scene,camera)};loop();
    setStatus('Preparando modelo humano com malha contínua…');
    setSource('local');
-   if(sex==='female'){
-    const body=sculptFemale(latestValues.current);
-    holder.add(body);state.model=body;state.initial=latestValues.current;fit(true);
-    setStatus('Modelo feminino 3D • Proporções aproximadas.');
-   }else loadRealisticHuman(sex).then(real=>{
+   loadRealisticHuman(sex).then(real=>{
     if(disposed){disposeRealisticHuman(real);return}
     deformRealisticHuman(real,latestValues.current,sex);
     real.scale.y=(Number(latestValues.current.height)||DEFAULT_MEASURES[sex].height)/DEFAULT_MEASURES[sex].height;
@@ -85,7 +81,7 @@ export default function SkeletonAvatar({records=[],onSave}){
    }).catch(()=>{
     if(disposed)return;
     // Offline emergency fallback, shown only if loading the complete model fails.
-    const fallback=buildHumanAvatar({sex,measures:latestValues.current});
+    const fallback=localBody({sex,measures:latestValues.current});
     holder.add(fallback);state.model=fallback;state.real=false;fit(true);
     setSource('local');setStatus('Modelo 3D externo indisponível. Versão de reserva exibida, com suas medidas preservadas.');
    });
@@ -137,7 +133,7 @@ export default function SkeletonAvatar({records=[],onSave}){
   setSavedMessage('Medidas registradas no histórico corporal deste aparelho.');
  }
  return <section className="card avatar-card">
-  <h2>Meu corpo em 3D · V.09</h2>
+  <h2>Meu corpo em 3D · V.10</h2>
   <style>{`
    .body-editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(116px,40%);grid-template-rows:minmax(0,1fr);height:min(60dvh,570px);gap:8px;margin-top:12px}
    .body-editor .avatar-viewport{height:100%;max-height:none}
@@ -177,7 +173,7 @@ export default function SkeletonAvatar({records=[],onSave}){
   {latest&&<button className="outline full" onClick={loadLast}>Usar última medição registrada ({new Date(latest.date+'T12:00:00').toLocaleDateString('pt-BR')})</button>}
   {savedMessage&&<p className="avatar-status" role="status">{savedMessage}</p>}
   <p className="hint">As proporções típicas de cada modelo são apenas pontos de partida; suas medidas individuais têm prioridade. O corpo usa uma malha 3D contínua quando disponível; as mudanças de circunferência são aproximações e não garantem correspondência biométrica.</p>
-  <details className="avatar-credit"><summary>Origem e licença do modelo 3D</summary><p>{sex==='female'?'Modelo feminino gerado no aparelho com base nas medidas.':<>Modelo masculino da biblioteca Mint (CC0). <a href={MODEL_PROVENANCE[sex]} target="_blank" rel="noopener noreferrer">Consultar fonte e licença</a>.</>}</p></details>\n </section>;
+  <details className="avatar-credit"><summary>Origem e licença do modelo 3D</summary><p><>Modelo da biblioteca Mint (CC0). {sex==='female'&&'Pernas e tênis complementares gerados no aparelho.'}  <a href={MODEL_PROVENANCE[sex]} target="_blank" rel="noopener noreferrer">Consultar fonte e licença</a>.</></p></details>\n </section>;
 }
 
 // Profiles use centimetres from the floor, horizontal/depth radii and offsets.
