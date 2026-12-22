@@ -41,7 +41,10 @@ export default function SkeletonAvatar({records=[],onSave}){
    if(b.isEmpty())return;
    const center=b.getCenter(new THREE.Vector3()),size=b.getSize(new THREE.Vector3());
    holder.position.sub(center);
-   if(resetCamera){camera.position.set(0,size.y*.1,Math.max(size.y*1.85,1.5));controls.minDistance=size.y*.55;controls.maxDistance=size.y*3.7;controls.target.set(0,0,0)}
+   const distance=Math.max(size.y,size.x/camera.aspect)*1.72+size.z*.5;
+   controls.minDistance=size.y*.55;controls.maxDistance=Math.max(size.y*4,distance*1.5);
+   if(resetCamera){camera.position.set(0,0,distance);controls.target.set(0,0,0)}
+   else camera.position.sub(controls.target).setLength(distance).add(controls.target);
    controls.update();
   };
   try{
@@ -59,30 +62,21 @@ export default function SkeletonAvatar({records=[],onSave}){
    controls.enableZoom=true;
    // Never render the schematic fallback before the high-quality model arrives.
    const state={holder,model:null,real:false,sex,fit,releaseModel};viewerRef.current=state;
-   onResize=()=>{if(disposed)return;const w=node.clientWidth||320,h=node.clientHeight||440;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()};
+   onResize=()=>{if(disposed)return;const w=node.clientWidth||320,h=node.clientHeight||440;renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();if(state.model)fit()};
    if(typeof ResizeObserver!=='undefined'){observer=new ResizeObserver(onResize);observer.observe(node)}
    else window.addEventListener('resize',onResize);
    onResize();
    const loop=()=>{if(disposed)return;frame=requestAnimationFrame(loop);controls.update();renderer.render(scene,camera)};loop();
    setStatus('Preparando modelo humano com malha contínua…');
    setSource('local');
-   // If the female source has a truncated lower body, use a verified complete
-   // body as a temporary basis rather than display a person without legs.
-   let substitute=false;
-   const modelPromise=loadRealisticHuman(sex).catch(async err=>{
-    if(sex!=='female')throw err;
-    const complete=await loadRealisticHuman('male');
-    substitute=true;
-    return complete;
-   });
-   modelPromise.then(real=>{
+   loadRealisticHuman(sex).then(real=>{
     if(disposed){disposeRealisticHuman(real);return}
     deformRealisticHuman(real,latestValues.current,sex);
     real.scale.y=(Number(latestValues.current.height)||DEFAULT_MEASURES[sex].height)/DEFAULT_MEASURES[sex].height;
     if(state.model){holder.remove(state.model);releaseModel(state.model,state.real)}
     holder.add(real);state.model=real;state.real=true;
     fit(true);
-    setSource(substitute?'cc0-fallback':'cc0');setStatus(substitute?'Modelo feminino original incompleto: exibindo um corpo completo de referência, com proporções ajustadas.':'Modelo de corpo contínuo carregado. Ajustes de medidas são aproximações visuais.');
+    setSource('cc0');setStatus('Medidas em centímetros. A aparência é uma aproximação.');
    }).catch(()=>{
     if(disposed)return;
     // Offline emergency fallback, shown only if loading the complete model fails.
@@ -137,22 +131,39 @@ export default function SkeletonAvatar({records=[],onSave}){
   setSavedMessage('Medidas registradas no histórico corporal deste aparelho.');
  }
  return <section className="card avatar-card">
-  <h2>Meu corpo em 3D · V.07</h2>
-  <p className="hint">Corpo completo e contínuo com medidas personalizadas. Sem camadas para alternar.</p>
+  <h2>Meu corpo em 3D · V.08</h2>
+  <style>{`
+   .body-editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(116px,40%);grid-template-rows:minmax(0,1fr);height:min(60dvh,570px);gap:8px;margin-top:12px}
+   .body-editor .avatar-viewport{height:100%;max-height:none}
+   .body-editor aside{overflow-y:auto;overscroll-behavior:contain;scroll-padding:6px}
+   .body-editor .avatar-measure{padding:6px;margin-bottom:8px;overflow-wrap:anywhere}
+   .body-editor input[type=number]{appearance:textfield;padding:6px;text-align:center}
+   .body-editor input::-webkit-inner-spin-button{appearance:none}
+   .body-editor .adjust{display:flex;gap:6px}
+   .body-editor .adjust button{flex:1;min-width:0;padding:0;height:42px;font-size:22px}
+   .body-editor small{color:#f2c43d;font-weight:bold}
+   @media(max-width:480px){.card.avatar-card{padding:8px}}
+  `}</style>
   <div className="avatar-choices" role="group" aria-label="Modelo de proporções">
    <button className={sex==='male'?'primary':'outline'} onClick={()=>changeSex('male')}>Masculino</button>
    <button className={sex==='female'?'primary':'outline'} onClick={()=>changeSex('female')}>Feminino</button>
   </div>
+  <div className="body-editor">
   <div className="avatar-model-container"><div ref={mount} className="avatar-viewport" aria-label="Modelo tridimensional de corpo humano completo"/>{status.startsWith('Preparando')&&<div className="avatar-loading" role="status"><span className="avatar-loading-spinner"/>Carregando avatar 3D…</div>}</div>
-  <p className="avatar-status" role="status">{status}</p>
-  <h3>Minhas medidas</h3>
-  <p className="hint">Preencha os valores da fita métrica em centímetros. O modelo reage às alterações, mas é uma aproximação visual, não um escaneamento do corpo.</p>
-  <div className="avatar-measure-grid">
-   {MEASURES.map(([id,label,unit,min,max])=><label key={id} className="avatar-measure">
-    <span>{label}</span>
-    <div className="avatar-measure-input"><input type="number" inputMode="decimal" min={min} max={max} step=".5" value={values[id]??''} onChange={e=>changeMeasure(id,e.target.value)}/><small>{unit}</small></div>
-   </label>)}
+   <aside aria-label="Medidas em centímetros">
+    {MEASURES.map(([id,label,unit,min,max])=>{
+     const value=values[id]??'';
+     const base=value===''?DEFAULT_MEASURES[sex][id]:parseNumber(value);
+     const adjust=delta=>changeMeasure(id,Math.max(min,Math.min(max,Math.round((base+delta)*10)/10)));
+     return <div key={id} className="avatar-measure">
+      <span>{label}</span>
+      <div className="avatar-measure-input"><input aria-label={label+' em '+unit} type="number" inputMode="decimal" min={min} max={max} step=".5" value={value} onChange={e=>changeMeasure(id,e.target.value)}/><small>{unit}</small></div>
+      <div className="adjust">{[-.5,.5].map(delta=><button type="button" className="outline" aria-label={(delta<0?'Diminuir ':'Aumentar ')+label+' em 0,5 cm'} key={delta} onClick={()=>adjust(delta)}>{delta<0?'−':'+'}</button>)}</div>
+     </div>
+    })}
+   </aside>
   </div>
+  <p className="avatar-status" role="status">{status}</p>
   <div className="avatar-save-panel">
    <label className="avatar-date">Data da medição<input type="date" value={measurementDate} onChange={e=>setMeasurementDate(e.target.value)}/></label>
    <button className="primary" disabled={!valid} onClick={save}>Salvar medidas no histórico</button>
