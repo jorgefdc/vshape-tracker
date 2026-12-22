@@ -133,7 +133,7 @@ export default function SkeletonAvatar({records=[],onSave}){
   setSavedMessage('Medidas registradas no histórico corporal deste aparelho.');
  }
  return <section className="card avatar-card">
-  <h2>Meu corpo em 3D · V.12</h2>
+  <h2>Meu corpo em 3D · V.13</h2>
   <style>{`
    .body-editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(116px,40%);grid-template-rows:minmax(0,1fr);height:min(60dvh,570px);gap:8px;margin-top:12px}
    .body-editor .avatar-viewport{height:100%;max-height:none}
