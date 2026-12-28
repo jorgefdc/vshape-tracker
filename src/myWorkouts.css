@@ -1,0 +1,100 @@
+.mw {
+  overflow-wrap: anywhere;
+}
+.mw-tabs,
+.mw-fields {
+  display: grid;
+  grid-template-columns: 1fr 1.13fr 0.85fr;
+  gap: 6px;
+  margin: 12px 0 18px;
+}
+.mw-tabs button {
+  font-size: clamp(12px, 3.3vw, 15px);
+  padding: 10px 2px;
+  min-height: 46px;
+}
+.mw-actions {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.mw-actions :is(h1, b) {
+  margin-right: auto;
+}
+.mw .mw-actions button {
+  min-height: 42px;
+  padding: 10px;
+  gap: 5px;
+}
+.mw-card .mw-actions button:first-child {
+  flex: 1;
+}
+.mw-card small,
+.mw-results small {
+  color: var(--leaf);
+}
+.mw-card h2 {
+  margin: 7px 0;
+}
+.mw-card details {
+  padding: 12px 0;
+  margin-bottom: 8px;
+  border-top: 1px solid var(--line);
+}
+.mw-card summary {
+  cursor: pointer;
+  color: var(--leaf);
+}
+.mw-card .line b {
+  font-size: 13px;
+  text-align: right;
+}
+.mw label {
+  display: block;
+  color: var(--dim);
+  font-size: 13px;
+  margin-top: 12px;
+  min-width: 0;
+}
+.mw label input {
+  display: block;
+  width: 100%;
+  font-size: 16px;
+  margin: 5px 0 0;
+  min-width: 0;
+}
+.mw-fields {
+  grid-template-columns: 0.8fr 1.25fr 1fr;
+  margin: 0;
+}
+.mw-results {
+  max-height: 170px;
+  overflow: auto;
+  background: #22271e;
+  border-radius: 12px;
+}
+.mw-results button {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--line);
+}
+.mw-save {
+  padding: 10px 0;
+  background: var(--ink);
+  z-index: 2;
+}
+.mw .full {
+  width: 100%;
+}
+.bottom button:nth-child(2) small {
+  font-size: clamp(9px, 2.55vw, 12px);
+  white-space: normal;
+  line-height: 1.05;
+}
