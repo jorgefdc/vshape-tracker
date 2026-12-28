@@ -1,0 +1,165 @@
+#shape input:invalid {
+  border: 2px solid #b34c29;
+}
+#shape input::placeholder {
+  color: #78837e;
+}
+#shape {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+}
+#shape figure {
+  margin: 0;
+  background: radial-gradient(#325958, #102e30);
+  border-radius: 14px;
+  align-self: start;
+  position: sticky;
+  top: 6px;
+  overflow: hidden;
+}
+#shape canvas {
+  width: 100%;
+  display: block;
+  touch-action: pan-y;
+  cursor: grab;
+}
+#shape label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 6px 0;
+}
+#shape input[type="number"] {
+  width: 86px;
+}
+#shape input[type="range"] {
+  accent-color: #247361;
+  width: 100%;
+  padding: 0;
+}
+#shape nav {
+  display: flex;
+  gap: 3px;
+  padding: 6px;
+}
+#shape button {
+  padding: 7px;
+  font-size: 14px;
+  margin: 0;
+}
+#shape figure button {
+  background: #204245;
+  color: white;
+  border: 0;
+}
+#shape figure button:hover {
+  background: #346261;
+}
+#shape output {
+  font-size: 14px;
+}
+#shape h3 {
+  margin-top: 10px;
+}
+@media (max-width: 630px) {
+  #shape {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  #shape figure {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+  }
+  #shape canvas {
+    max-height: 44vh;
+    object-fit: contain;
+  }
+  #shape label {
+    margin: 0;
+  }
+  #shape input[type="range"] {
+    margin: 2px 0 8px;
+  }
+}
+@media print {
+  #bodyPanel {
+    display: none;
+  }
+}
+
+.natural {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.natural :is(select, textarea, input:not([type="checkbox"])) {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  padding: 10px;
+  color: #f1f5fa;
+  background: #0c1722;
+  border: 1px solid #3a5166;
+  border-radius: 9px;
+  font: inherit;
+}
+.natural label {
+  display: block;
+  margin: 10px 0;
+}
+.natural input[type="checkbox"] {
+  width: auto;
+  margin-right: 8px;
+}
+.natural summary {
+  cursor: pointer;
+  padding: 12px 0;
+  color: #b9e2ff;
+}
+.natural button {
+  margin: 6px 5px 6px 0;
+}
+.natural .duo {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 10px;
+}
+.natural article {
+  padding: 12px;
+  border: 1px solid #34536d;
+  border-radius: 12px;
+  margin: 12px 0;
+}
+.natural .pair {
+  display: flex;
+  gap: 6px;
+  justify-content: space-between;
+  padding: 6px 0;
+}
+.natural .pair b {
+  white-space: nowrap;
+}
+#shape #restore {
+  background: #254260;
+  color: white;
+}
+#shape input::placeholder {
+  color: #98a6b7;
+}
+#shape figure {
+  z-index: 1;
+}
+@media print {
+  .bottom,
+  .top,
+  .natural button,
+  .natural form,
+  .natural .agenda {
+    display: none !important;
+  }
+  .natural article {
+    break-inside: avoid;
+  }
+}
