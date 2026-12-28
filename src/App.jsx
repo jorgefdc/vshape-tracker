@@ -105,14 +105,14 @@ export default function App(){
    location.reload();
  }
  useAndroidUpdates(!welcome&&page==='train'&&!quickAdd&&!running&&!routineDraft&&!Object.keys(data.sessions).length);
- if(welcome)return <main><div className="brand"><img src="/d1.svg" width="54" height="54" alt=""/><strong>NATURAL <em>SHAPE</em></strong></div>
+ if(welcome)return <main><div className="brand"><img src="/d1.svg?v=mark" width="54" height="54" alt=""/><strong>NATURAL <em>SHAPE</em></strong></div>
  <section className="card"><h1>Traga seu histórico</h1>
  <p>No Natural Shape do navegador, abra Histórico → Backup dos treinos → Exportar. Depois escolha o arquivo JSON aqui.</p>
  <p>Os dados ficam neste aplicativo. A versão web continua com sua cópia e não sincroniza automaticamente.</p>
  <label className="primary upload">Importar backup<input type="file" accept=".json,application/json" hidden onChange={e=>{importJSON(e.target.files?.[0]);e.target.value=""}}/></label>
  <button style={{marginTop:16}} className="outline" onClick={()=>{localStorage.setItem('ns-started','1');dismiss(false)}}>Começar sem importar</button>
  <p className="hint">Você também pode importar depois em Histórico. Confira suas medidas e treinos antes de remover qualquer cópia.</p></section></main>;
- return <><header className="top"><div className="brand"><img src="/d1.svg" width="44" height="44" alt=""/><strong>NATURAL <em>SHAPE</em></strong></div><time>{new Intl.DateTimeFormat('pt-BR',{weekday:'short',day:'numeric',month:'short'}).format(clock).replaceAll('.','')}</time></header><main>
+ return <><header className="top"><div className="brand"><img src="/d1.svg?v=mark" width="44" height="44" alt=""/><strong>NATURAL <em>SHAPE</em></strong></div><time>{new Intl.DateTimeFormat('pt-BR',{weekday:'short',day:'numeric',month:'short'}).format(clock).replaceAll('.','')}</time></header><main>
  {page==='dashboard'&&<Evolution data={data} allSets={allSets} navigate={id=>{setPage(id);window.scrollTo(0,0)}}/>}
  {page==='routines'&&<MyWorkouts {...{data,available,tab,setTab}} draft={routineDraft} setDraft={setRoutineDraft} start={startRoutine} save={saveRoutine} remove={removeRoutine}>
  <Planner data={data} update={update} open={()=>startRoutine("Natural")}/>

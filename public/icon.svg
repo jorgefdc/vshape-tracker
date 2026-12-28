@@ -1,5 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-<rect width="512" height="512" fill="#10110f"/>
-<path fill="#f6edda" d="M126 101H169L187 138 143 144 124 182 256 280 388 182 369 144 325 138 343 101H386L438 160 440 213 256 390 72 213 74 160Z M218 146H294Q311 146 303 162L282 208Q279 216 270 216H242Q233 216 230 208L209 162Q201 146 218 146Z"/>
-<path fill="#869957" d="M159 338 256 421 353 338V365L256 451 159 365Z"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Natural Shape</title>
+  <rect width="512" height="512" fill="#10110f"/>
+  <g fill="#f6efdc">
+    <path id="arm" d="M205 116 185 78H129L59 166 68 222 256 385V281L188 231Q161 212 134 218L112 193 150 130Z"/>
+    <use href="#arm" transform="translate(512 0) scale(-1 1)"/>
+    <path d="M256 107c29 0 45 14 43 41l-5 34-22 28h-32l-22-28-5-34c-2-27 14-41 43-41Z"/>
+  </g>
+  <path fill="#99ad69" d="M133 309 256 414 379 309 368 358 256 453 144 358Z"/>
 </svg>
