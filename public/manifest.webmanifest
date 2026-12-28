@@ -5,30 +5,30 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#0b1018",
-  "theme_color": "#0b1018",
+  "background_color": "#10110f",
+  "theme_color": "#10110f",
   "description": "Aplicativo para organizar treinos e acompanhar a evolução.",
   "icons": [
     {
-      "src": "/gorila-192.png",
+      "src": "/d1-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/gorila-512.png",
+      "src": "/d1-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/gorila-maskable-192.png",
+      "src": "/d1-maskable-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/gorila-maskable-512.png",
+      "src": "/d1-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

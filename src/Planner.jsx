@@ -31,6 +31,7 @@ export default function Planner({ data, update, open }) {
         ? week.map((x) => (x?.rows ? { ...x, id: null } : x))
         : fresh(form);
     store(next, form);
+    document.getElementById("ns-options").open = false;
     document.getElementById("pg-week").scrollIntoView({ block: "center" });
   }
   function start(i, d) {
@@ -86,85 +87,97 @@ export default function Planner({ data, update, open }) {
           <p>Finalize ou descarte a sessão para alterar a semana.</p>
         </>
       )}
-      <form onSubmit={submit}>
-        <div className="duo">
-          <label>
-            Idade (anos)
-            <input
-              type="number"
-              min="18"
-              max="110"
-              value={form.age || ""}
-              onChange={(e) => set({ ...form, age: e.target.value })}
-            />
-          </label>
-          {Object.entries(fields).map(([k, [title, ...options]]) => (
-            <label key={k}>
-              {title}
-              <select
-                value={form[k]}
-                onChange={(e) => set({ ...form, [k]: e.target.value })}
-              >
-                {options.map((x) => (
-                  <option key={x}>{x}</option>
-                ))}
-              </select>
-            </label>
-          ))}
-        </div>
-        {[
-          ["priority", "Grupos prioritários"],
-          ["avoid", "Exercícios a evitar"],
-          ["prefer", "Exercícios preferidos"],
-        ].map(([k, title]) => (
-          <details key={k}>
-            <summary>
-              {title} ({form[k].length})
-            </summary>
-            <div className="duo">
-              {(k === "priority" ? names : ex.map((x) => x[0])).map((x, i) => (
-                <label key={i}>
-                  <input
-                    type="checkbox"
-                    checked={form[k].includes(i)}
-                    onChange={(e) =>
-                      set({
-                        ...form,
-                        [k]: e.target.checked
-                          ? [...form[k], i]
-                          : form[k].filter((j) => i !== j),
-                      })
-                    }
-                  />
-                  {x}
-                </label>
-              ))}
-            </div>
-          </details>
-        ))}
-        <details>
-          <summary>Limitações e rotina atual</summary>
-          {[
-            ["limits", "Lesões ou limitações"],
-            ["current", "Treino atual"],
-          ].map(([key, title]) => (
-            <label key={key}>
-              {title}
-              <textarea
-                value={form[key] || ""}
-                onChange={(e) => set({ ...form, [key]: e.target.value })}
+      {!data.natural && (
+        <a className="ns-week-link" href="#pg-week">
+          Ir direto à agenda ↓
+        </a>
+      )}
+      <details open={!data.natural} id="ns-options">
+        <summary>
+          Personalizar plano · {p.base} dias / {p.time}
+        </summary>
+        <form onSubmit={submit}>
+          <div className="duo">
+            <label>
+              Idade (anos)
+              <input
+                type="number"
+                min="18"
+                max="110"
+                value={form.age || ""}
+                onChange={(e) => set({ ...form, age: e.target.value })}
               />
             </label>
+            {Object.entries(fields).map(([k, [title, ...options]]) => (
+              <label key={k}>
+                {title}
+                <select
+                  value={form[k]}
+                  onChange={(e) => set({ ...form, [k]: e.target.value })}
+                >
+                  {options.map((x) => (
+                    <option key={x}>{x}</option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </div>
+          {[
+            ["priority", "Grupos prioritários"],
+            ["avoid", "Exercícios a evitar"],
+            ["prefer", "Exercícios preferidos"],
+          ].map(([k, title]) => (
+            <details key={k}>
+              <summary>
+                {title} ({form[k].length})
+              </summary>
+              <div className="duo">
+                {(k === "priority" ? names : ex.map((x) => x[0])).map(
+                  (x, i) => (
+                    <label key={i}>
+                      <input
+                        type="checkbox"
+                        checked={form[k].includes(i)}
+                        onChange={(e) =>
+                          set({
+                            ...form,
+                            [k]: e.target.checked
+                              ? [...form[k], i]
+                              : form[k].filter((j) => i !== j),
+                          })
+                        }
+                      />
+                      {x}
+                    </label>
+                  ),
+                )}
+              </div>
+            </details>
           ))}
-        </details>
-        <p>
-          Para adultos. Idade e notas são registros. Se houver restrições,
-          marque os exercícios a evitar e valide o plano com um profissional.
-        </p>
-        <button className="primary" disabled={!!current}>
-          Gerar ou atualizar programa
-        </button>
-      </form>
+          <details>
+            <summary>Limitações e rotina atual</summary>
+            {[
+              ["limits", "Lesões ou limitações"],
+              ["current", "Treino atual"],
+            ].map(([key, title]) => (
+              <label key={key}>
+                {title}
+                <textarea
+                  value={form[key] || ""}
+                  onChange={(e) => set({ ...form, [key]: e.target.value })}
+                />
+              </label>
+            ))}
+          </details>
+          <p>
+            Para adultos. Idade e notas são registros. Se houver restrições,
+            marque os exercícios a evitar e valide o plano com um profissional.
+          </p>
+          <button className="primary" disabled={!!current}>
+            Gerar ou atualizar programa
+          </button>
+        </form>
+      </details>
       <details>
         <summary>Programa habitual · {p.base} dias</summary>
         {orig.map((d) => (
@@ -175,7 +188,39 @@ export default function Planner({ data, update, open }) {
         ))}
       </details>
       <h2 id="pg-week">Agenda da semana</h2>
-      <div className="agenda">
+      <div className="ns-week">
+        {days.map((day, i) => (
+          <button
+            key={day}
+            disabled={!!current}
+            className={week[i]?.rows ? "checked" : week[i] ? "chosen" : ""}
+            aria-label={
+              day +
+              " · " +
+              (week[i]?.rows
+                ? "concluído"
+                : week[i]
+                  ? "disponível"
+                  : "indisponível")
+            }
+            onClick={() => {
+              if (week[i]?.rows) {
+                document
+                  .getElementById("session-" + i)
+                  ?.scrollIntoView({ block: "center" });
+                return;
+              }
+              change(i, week[i] ? null : true);
+            }}
+          >
+            {day.slice(0, 3)}
+            <b>{week[i]?.rows ? "✓" : week[i] ? "●" : "–"}</b>
+          </button>
+        ))}
+      </div>
+      <p>Toque para mudar a disponibilidade. ● Disponível · ✓ Feito</p>
+      <details className="agenda">
+        <summary>Registrar treino feito ou reiniciar semana</summary>
         <p>
           Marque os dias disponíveis e os treinos feitos fora do app. Inclua
           somente os dias em que ainda pode ir. A agenda é atualizada a cada
@@ -225,7 +270,7 @@ export default function Planner({ data, update, open }) {
         >
           Nova semana
         </button>
-      </div>
+      </details>
       <p>
         {week.filter((x) => x?.rows).length} concluídos ·{" "}
         {future.filter((x, i) => x && week[i] === true).length} restantes
@@ -246,7 +291,7 @@ export default function Planner({ data, update, open }) {
       {future.map(
         (d, i) =>
           d && (
-            <article key={i}>
+            <article key={i} id={"session-" + i}>
               <small className="accent">
                 {days[i]} · {week[i]?.rows ? "Concluído" : d.eff}
               </small>
