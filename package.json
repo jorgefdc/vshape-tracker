@@ -5,9 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "vite build",
+    "build": "vite build && node android/ui.mjs",
     "preview": "vite preview",
-    "test": "node --test src/avatar/skeleton.test.js src/natural.test.js src/trends.test.js src/avatarProfile.test.js src/backup.test.js"
+    "test": "node --test src/avatar/skeleton.test.js src/natural.test.js src/trends.test.js src/avatarProfile.test.js src/backup.test.js",
+    "release:ui": "npm test && vite build && node android/ui.mjs --sign"
   },
   "dependencies": {
     "react": "^18.3.1",

@@ -15,6 +15,33 @@ import org.json.*;
 public class Main extends Activity {
     private static final String ROOT = "https://appassets.androidplatform.net/";
     private WebView web;
+    private Updates updates;
+    private boolean started, ready;
+    private long checkedAt;
+    private int generation;
+    private void loadInterface() {
+        if(isDestroyed() || isFinishing()) return;
+        started=true;
+        ready=false;
+        updates.active=updates.latest;
+        int current=++generation;
+        web.loadUrl(ROOT);
+        if(updates.active!=null) web.postDelayed(()->{
+            if(current==generation && !ready && !isDestroyed()) {
+                updates.reject();
+                loadInterface();
+            }
+        },12000);
+    }
+    private void check(boolean first) {
+        checkedAt=android.os.SystemClock.elapsedRealtime();
+        updates.check(first,()->runOnUiThread(()->{
+            if(isDestroyed() || isFinishing()) return;
+            if(!started) loadInterface();
+            else if(updates.pending() && visible && ready)
+                web.evaluateJavascript("window.nsApplyIfIdle?.()",null);
+        }));
+    }
     private volatile boolean visible;
     private ValueCallback<Uri[]> picker;
     private String export;
@@ -22,6 +49,7 @@ public class Main extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        updates = new Updates(this);
         web = new WebView(this);
         web.setBackgroundColor(0xff10110f);
         setContentView(web);
@@ -36,6 +64,7 @@ public class Main extends Activity {
         prefs.setAllowFileAccess(false);
         prefs.setAllowContentAccess(false);
         prefs.setBlockNetworkLoads(true);
+        prefs.setCacheMode(WebSettings.LOAD_NO_CACHE);
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
                 Uri uri = r.getUrl();
@@ -49,7 +78,12 @@ public class Main extends Activity {
                         if ("svg".equals(ext)) mime = "image/svg+xml";
                         if (mime == null) mime = "application/octet-stream";
                         try {
-                            return new WebResourceResponse(mime, null, getAssets().open(path));
+                            WebResourceResponse result=new WebResourceResponse(mime,null,updates.open(path));
+                            java.util.Map<String,String> headers=new java.util.HashMap<>();
+                            headers.put("Cache-Control","no-store");
+                            headers.put("Content-Security-Policy","default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'");
+                            result.setResponseHeaders(headers);
+                            return result;
                         } catch (IOException missing) { }
                     }
                 }
@@ -80,12 +114,15 @@ public class Main extends Activity {
             }
         });
         web.addJavascriptInterface(new Bridge(),"NaturalAndroid");
-        web.loadUrl(ROOT);
+        check(true);
+        web.postDelayed(()->{ if(!started) loadInterface(); },1400);
     }
     @Override protected void onResume() {
         super.onResume();
         visible = true;
         web.onResume();
+        if(started && ready && updates.pending()) web.evaluateJavascript("window.nsApplyIfIdle?.()",null);
+        else if(started && android.os.SystemClock.elapsedRealtime()-checkedAt>60000) check(false);
     }
     @Override protected void onPause() {
         visible = false;
@@ -108,6 +145,19 @@ public class Main extends Activity {
         android.widget.Toast.makeText(this,message,android.widget.Toast.LENGTH_LONG).show();
     }
     private class Bridge {
+        @JavascriptInterface public void ready() {
+            runOnUiThread(()->{
+                ready=true;
+                updates.accepted();
+                if(visible && updates.pending()) web.evaluateJavascript("window.nsApplyIfIdle?.()",null);
+            });
+        }
+        @JavascriptInterface public String uiStatus() {
+            return updates.pending()?"Atualização pronta":updates.status;
+        }
+        @JavascriptInterface public void applyUI() {
+            runOnUiThread(()->{if(visible && updates.pending() && picker==null && export==null) loadInterface();});
+        }
         @JavascriptInterface public void settings() {
             runOnUiThread(() -> {
                 if (!unlocked()) return;
