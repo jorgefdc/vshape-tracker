@@ -18,7 +18,8 @@ const defaults = [
   "Termino em uns 15 minutos.",
   "Já vi sua mensagem. Falo com você daqui a pouco.",
 ];
-function Replies() {
+const android = window.NaturalAndroid;
+function Replies({ message }) {
   const [items, setItems] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem("ns-replies")) || defaults;
@@ -65,11 +66,13 @@ function Replies() {
   return (
     <div className="ft-panel">
       <h3>Respostas rápidas</h3>
-      <p className="hint">
-        Para ver mensagens e responder aqui por cima, abra as notificações do
-        celular e toque em Responder, se disponível. O Natural Shape não lê suas
-        conversas.
-      </p>
+      {!android && (
+        <p className="hint">
+          Para ver mensagens e responder aqui por cima, abra as notificações do
+          celular e toque em Responder, se disponível. O Natural Shape não lê
+          suas conversas.
+        </p>
+      )}
       <select
         aria-label="Resposta rápida"
         value={index}
@@ -93,8 +96,28 @@ function Replies() {
           report("");
         }}
       />
+      {android &&
+        message &&
+        (message.canReply ? (
+          <button
+            className="primary"
+            disabled={!text.trim()}
+            onClick={() =>
+              android.reply(
+                message.id,
+                message.title,
+                message.text,
+                text.trim(),
+              )
+            }
+          >
+            Responder a {message.title}
+          </button>
+        ) : (
+          <p>O WhatsApp não ofereceu resposta direta nesta notificação.</p>
+        ))}
       <div className="ft-controls">
-        <button className="primary" disabled={!text.trim()} onClick={copy}>
+        <button className="outline" disabled={!text.trim()} onClick={copy}>
           <Copy size={16} />
           Copiar
         </button>
@@ -103,7 +126,7 @@ function Replies() {
         </button>
       </div>
       {status && <p role="status">{status}</p>}
-      {text.trim() && (
+      {!android && text.trim() && (
         <div className="ft-controls">
           {navigator.share && (
             <button className="outline" onClick={share}>
@@ -120,10 +143,12 @@ function Replies() {
           </a>
         </div>
       )}
-      <p className="hint">
-        O link abre o WhatsApp com o texto preparado. Escolha a conversa e
-        confirme o envio lá.
-      </p>
+      {!android && (
+        <p className="hint">
+          O link abre o WhatsApp com o texto preparado. Escolha a conversa e
+          confirme o envio lá.
+        </p>
+      )}
     </div>
   );
 }
@@ -256,6 +281,149 @@ function Player({ expanded }) {
     </div>
   );
 }
+
+function AndroidTools({ music, chat }) {
+  const [state, update] = useState(null);
+  const [selected, select] = useState(null);
+  useEffect(() => {
+    if (!chat) select(null);
+    android.privacy(chat);
+    function refresh() {
+      if (document.hidden) {
+        update(null);
+        select(null);
+        return;
+      }
+      try {
+        update(JSON.parse(android.snapshot(music, chat)));
+      } catch {
+        update({ error: true });
+      }
+    }
+    refresh();
+    const timer = setInterval(refresh, 1800);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+      android.privacy(false);
+    };
+  }, [music, chat]);
+  if (!state) return null;
+  if (!state.access)
+    return (
+      <section className="ft-panel">
+        <h3>
+          {state.error ? "Conexão indisponível" : "Acesso às notificações"}
+        </h3>
+        <p>
+          O Android permite acesso a todas as notificações. Aqui usamos apenas a
+          sessão do Spotify e as notificações ativas do WhatsApp nos painéis
+          abertos. As mensagens não ficam salvas.
+        </p>
+        <p className="hint">
+          Permissão opcional. Você pode revogá-la nos ajustes do Android.
+        </p>
+        <button className="primary" onClick={() => android.settings()}>
+          Abrir ajustes do Android
+        </button>
+      </section>
+    );
+  const song = state.spotify;
+  const current = state.messages?.find((m) => m.id === selected);
+  return (
+    <>
+      {music && (
+        <section className="ft-panel">
+          <h3>{song?.title || "Spotify"}</h3>
+          {!song ? (
+            <p>Inicie uma música no Spotify neste celular e volte ao treino.</p>
+          ) : (
+            <>
+              <p>{song.artist}</p>
+              <div className="ft-controls">
+                <button
+                  className="outline"
+                  disabled={!song.prev}
+                  aria-label="Anterior no Spotify"
+                  onClick={() => android.control("prev")}
+                >
+                  <SkipBack size={18} />
+                </button>
+                <button
+                  className="primary"
+                  aria-label={
+                    song.playing ? "Pausar Spotify" : "Continuar Spotify"
+                  }
+                  onClick={() =>
+                    android.control(song.playing ? "pause" : "play")
+                  }
+                >
+                  {song.playing ? <Pause size={18} /> : <Play size={18} />}
+                </button>
+                <button
+                  className="outline"
+                  disabled={!song.next}
+                  aria-label="Próxima no Spotify"
+                  onClick={() => android.control("next")}
+                >
+                  <SkipForward size={18} />
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+      {chat && (
+        <section className="ft-panel">
+          <h3>WhatsApp</h3>
+          {!state.messages ? (
+            <p>Conectando ao Android…</p>
+          ) : !state.messages.length ? (
+            <p>Nenhuma mensagem nas notificações ativas.</p>
+          ) : (
+            <>
+              <p className="hint">
+                Selecione a conversa para responder. Você poderá confirmar antes
+                de enviar.
+              </p>
+              <div style={{ maxHeight: 210, overflowY: "auto" }}>
+                {state.messages.map((m) => (
+                  <button
+                    className="outline"
+                    key={m.id}
+                    style={{
+                      display: "block",
+                      width: "100%",
+                      whiteSpace: "normal",
+                      textAlign: "left",
+                      overflowWrap: "anywhere",
+                      marginBottom: 6,
+                      background: m.id === selected ? "#334124" : undefined,
+                    }}
+                    aria-pressed={selected === m.id}
+                    onClick={() => select(m.id)}
+                  >
+                    <b>{m.title}</b>
+                    <br />
+                    {m.text}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {selected && !current && (
+            <p>Notificação atualizada. Selecione a conversa novamente.</p>
+          )}
+          <button className="outline" onClick={() => android.settings()}>
+            Gerenciar acesso
+          </button>
+        </section>
+      )}
+      {chat && <Replies message={current} />}
+    </>
+  );
+}
 export default function TrainingTools() {
   const [music, show] = useState(false),
     [chat, toggle] = useState(false);
@@ -268,7 +436,7 @@ export default function TrainingTools() {
           onClick={() => show(!music)}
         >
           <Music2 size={17} />
-          Música
+          {android ? "Spotify" : "Música"}
           <ChevronDown size={14} />
         </button>
         <button
@@ -281,10 +449,21 @@ export default function TrainingTools() {
           <ChevronDown size={14} />
         </button>
       </div>
-      <Player expanded={music} />
-      <div hidden={!chat}>
-        <Replies />
-      </div>
+      {android && (music || chat) && <AndroidTools music={music} chat={chat} />}
+      {android && music && (
+        <details>
+          <summary>Áudio do aparelho</summary>
+          <Player expanded />
+        </details>
+      )}
+      {!android && (
+        <>
+          <Player expanded={music} />
+          <div hidden={!chat}>
+            <Replies />
+          </div>
+        </>
+      )}
     </div>
   );
 }
