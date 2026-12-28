@@ -10,25 +10,25 @@
   "description": "Aplicativo para organizar treinos e acompanhar a evolução.",
   "icons": [
     {
-      "src": "/d1-192.png",
+      "src": "/natural-shape-v18-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/d1-512.png",
+      "src": "/natural-shape-v18-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/d1-maskable-192.png",
+      "src": "/natural-shape-v18-maskable-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/d1-maskable-512.png",
+      "src": "/natural-shape-v18-maskable-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"

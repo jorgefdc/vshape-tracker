@@ -1,0 +1,137 @@
+.ft-start,
+.ft-controls,
+.ft-controls button,
+.ft-head > div,
+.ft-head button,
+.ft-section {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+.ft-start {
+  margin-top: 12px;
+}
+body:has(.ft-head) .top,
+body:has(.ft-head) .bottom {
+  display: none;
+}
+main:has(.ft-head) {
+  padding-top: max(12px, env(safe-area-inset-top));
+  padding-bottom: calc(88px + env(safe-area-inset-bottom));
+  max-width: 570px;
+}
+.ft-head > div,
+.ft-section {
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--leaf);
+  font-weight: 650;
+}
+.ft-head select {
+  border: none;
+  text-align: left;
+  padding: 10px 0;
+  background: var(--ink);
+  font-size: clamp(17px, 5.2vw, 22px);
+  letter-spacing: -0.025em;
+  font-weight: 700;
+  color: var(--milk);
+  text-overflow: ellipsis;
+}
+.ft-head button,
+.ft-controls button,
+.ft-controls a {
+  font-size: 13px;
+  padding: 10px;
+}
+.ft-head progress {
+  height: 9px;
+  flex: 1;
+  min-width: 0;
+}
+.ft-tools {
+  margin: 10px 0;
+}
+.ft-controls > * {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+.ft-controls button[aria-expanded="true"] {
+  background: #334124;
+  color: var(--leaf);
+  border-color: #738658;
+}
+.ft-controls button[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.ft-panel {
+  margin: 8px 0;
+  padding: 13px;
+  background: #1d231a;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+}
+.ft-panel h3 {
+  margin: 0;
+}
+.ft-panel .ft-controls {
+  margin: 9px 0;
+}
+.ft-panel a {
+  color: var(--leaf);
+}
+.ft-panel select {
+  font-size: 15px;
+  text-align: left;
+  text-overflow: ellipsis;
+  background: var(--ink);
+}
+.ft-panel .hint {
+  margin: 9px 0;
+}
+.ft-panel textarea {
+  width: 100%;
+  resize: vertical;
+  font: inherit;
+}
+.ft-head ~ .ns-ex {
+  padding: 14px;
+  margin: 10px 0;
+}
+.ft-head ~ .ns-ex .ns-info {
+  padding: 8px 0;
+  margin: 9px 0;
+}
+.ft-head ~ .ns-ex .set-row input {
+  font-size: 19px;
+  padding: 9px 2px;
+}
+.ft-head ~ .ns-ex .set-row button {
+  min-height: 46px;
+}
+.ft-head ~ .ns-ex .ns-more {
+  margin: 0;
+}
+.ft-head ~ .ns-actions {
+  margin-top: 10px;
+}
+.ft-move button {
+  min-height: 48px;
+  font-size: 15px;
+}
+.ft-end {
+  display: block;
+  margin: 10px auto;
+  background: none;
+  color: var(--dim);
+  font-size: 14px;
+  border: none;
+  padding: 12px;
+}
+body:has(.ft-head) .timer {
+  bottom: calc(6px + env(safe-area-inset-bottom));
+  max-width: 540px;
+  box-shadow: 0 -8px 14px #0004;
+}

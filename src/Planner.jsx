@@ -41,6 +41,7 @@ export default function Planner({ data, update, open }) {
         started: new Date().toISOString(),
         notes: {},
         sets: {},
+        focus: true,
         planned: d,
         slot: i,
         ex: routine(d).ex,

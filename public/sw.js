@@ -1,6 +1,6 @@
 // V Shape Tracker offline shell. No application data is stored here: workout data remains in localStorage.
-const CACHE = 'vshape-app-natural-shape-v17';
-const PRECACHE = ['/','/d1.svg','/shape.bin', '/manifest.webmanifest', '/d1-192.png', '/d1-512.png', '/d1-maskable-192.png', '/d1-maskable-512.png'];
+const CACHE = 'vshape-app-natural-shape-v18';
+const PRECACHE = ['/','/d1.svg','/shape.bin', '/apple-touch-icon.png?v=18','/favicon.ico?v=18','/manifest.webmanifest?v=natural-shape-18', '/natural-shape-v18-192.png', '/natural-shape-v18-512.png', '/natural-shape-v18-maskable-192.png', '/natural-shape-v18-maskable-512.png'];
 const sameOrigin = url => new URL(url, self.location.origin).origin === self.location.origin;
 
 async function precacheApplication() {
@@ -33,6 +33,7 @@ self.addEventListener('fetch', event => {
   if (req.method !== 'GET' || !sameOrigin(req.url)) return;
   const url = new URL(req.url);
   if (url.pathname === '/sw.js') return; // Always allow the browser to update this file.
+  if(url.pathname === '/manifest.webmanifest'){event.respondWith(fetch(req,{cache:'no-cache'}).catch(()=>caches.match(req,{ignoreSearch:true})));return}
 
   if (req.mode === 'navigate') {
     event.respondWith((async () => {
