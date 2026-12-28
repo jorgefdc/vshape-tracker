@@ -1,5 +1,5 @@
 // V Shape Tracker offline shell. No application data is stored here: workout data remains in localStorage.
-const CACHE = 'vshape-app-gorila-png-v6';
+const CACHE = 'vshape-app-natural-shape-v14';
 const PRECACHE = ['/','/shape.bin', '/manifest.webmanifest', '/gorila-192.png', '/gorila-512.png', '/gorila-maskable-192.png', '/gorila-maskable-512.png'];
 const sameOrigin = url => new URL(url, self.location.origin).origin === self.location.origin;
 

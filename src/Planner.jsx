@@ -59,7 +59,7 @@ export default function Planner({ data, update, open }) {
   }
   return (
     <section className="card natural">
-      <small className="accent">PERSONAL GORILA · NATURAL SHAPE</small>
+      <small className="accent">NATURAL SHAPE</small>
       <h2>Hipertrofia para atletas naturais</h2>
       <p>
         Seu perfil corporal fica em Avatar. Aqui você escolhe a rotina e os dias
