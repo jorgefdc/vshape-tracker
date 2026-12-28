@@ -281,8 +281,7 @@ function Pair({ a, b, fallback }) {
       )}
       <p className="hint">
         Simulação na mesma escala. O avatar estima medidas ausentes e usa a
-        média dos lados ou o único lado informado. Ombros, abdômen e antebraços
-        aparecem só nos dados.
+        média dos lados para braços, coxas e panturrilhas. Cada antebraço é ajustado separadamente. O abdômen aparece só nos dados.
       </p>
     </>
   );

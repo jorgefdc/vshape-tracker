@@ -1,191 +1,697 @@
-import React, { useEffect, useRef, useState } from "react";
-import SkeletonAvatar from "./components/SkeletonAvatar";
+import React, { useEffect, useRef, useState, useMemo } from "react";
+import {
+  Maximize2,
+  Minimize2,
+  ZoomIn,
+  ZoomOut,
+  RotateCcw,
+  ChevronLeft,
+  ChevronRight,
+  ArrowLeftRight,
+} from "lucide-react";
+import { metrics, unit, recordsOf, profile, fmt, day } from "./trends";
+import {
+  fitUpperBody,
+  keys,
+  numeric,
+  currentProfile,
+  delta,
+  progress,
+  format,
+  range,
+} from "./avatarProfile";
 import "./natural.css";
-function previous(data) {
-  if (data.shape) return data.shape;
-  try {
-    let saved = JSON.parse(localStorage.getItem("personal-gorila-avatar-v05"));
-    let a = saved?.values || data.bodyMeasurements?.at(-1)?.values;
-    if (!a) return null;
-    const mean = (k) =>
-      a[k + "Left"] && a[k + "Right"]
-        ? (Number(a[k + "Left"]) + Number(a[k + "Right"])) / 2
-        : "";
-    return {
-      sex: saved?.sex === "female" ? "F" : "M",
-      height: a.height,
-      m0: mean("arm"),
-      m1: mean("thigh"),
-      m2: mean("calf"),
-      m3: a.chest,
-      m4: a.waist,
-      m5: a.hips,
-    };
-  } catch {
-    return null;
-  }
-}
-export default function Shape({ data, update }) {
-  const root = useRef(null),
-    [legacy, setLegacy] = useState(false);
-  const [status, setStatus] = useState("Carregando avatar…");
-  const [date, setDate] = useState(new Date().toLocaleDateString("sv-SE"));
+import "./shape.css";
+
+function Viewer({ record, fallback, title }) {
+  const canvas = useRef(),
+    drag = useRef(),
+    meshRef = useRef(),
+    engine = useRef(),
+    box = useRef();
+  const [ready, setReady] = useState(0),
+    [angle, turn] = useState(0),
+    [zoom, scale] = useState(1),
+    [pan, move] = useState(0),
+    [full, expand] = useState(false),
+    [warnings, warn] = useState([]);
+  const model = useMemo(() => profile(record, fallback), [record, fallback]);
   useEffect(() => {
-    let disposed = false,
-      cleanup;
-    async function start() {
-      try {
-        const mesh = await loadMesh();
-        if (disposed) return;
-        root.current.innerHTML = `<section id="bodyPanel"><h2>Perfil do atleta</h2>
-<div id="shape"><figure><canvas id="model" width="640" height="920" aria-label="Modelo corporal tridimensional com medidas ajustáveis"></canvas><div style="color:white;text-align:center;font-size:14px" id="stat"></div><nav><button type="button" data-angle="0">Frente</button><button type="button" data-angle="90">Perfil</button><button type="button" data-angle="180">Costas</button></nav></figure>
-<div><label>Avatar<select style="width:155px" id="sex"><option value="M">Masculino</option><option value="F">Feminino</option></select></label>
-<label>Altura (cm)<input type="number" id="height" min="120" max="230" step="any"></label>
-<label>Peso (kg)<input type="number" id="weight" min="25" max="300" step="any"></label>
-<label>Gordura corporal (%)<input type="number" id="fat" min="1" max="75" step="any"></label>
-<h3>Circunferências</h3><p>Os números em cinza são referências ou estimativas. Preencha o que mediu ou use os controles. Apague um valor para voltar à estimativa.</p>
-<div id="sizes"></div>
-<label><input type="checkbox" id="before"> Mostrar modelo de referência</label><button type="button" id="restore">Usar circunferências estimadas</button><p id="warning" style="color:#ffbc85"></p><p><output id="savedShape"></output></p></div></div>
-<details><summary>Como interpretar o avatar</summary>Arraste para girar. A altura define a escala do corpo. O peso e o percentual de gordura orientam a distribuição aproximada de volume e relevo muscular. As circunferências preenchidas têm prioridade e valem para os dois lados. O modelo limita alterações extremas para evitar distorções. A fita métrica não distingue músculo de gordura. O avatar não prevê ganhos nem indica um limite natural. Malha e ajustes anatômicos de <a href="https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data">MakeHuman (CC0)</a>.</details></section>
-`;
-        cleanup = mount(root.current, mesh, previous(data), (shape) =>
-          update((d) => {
-            d.shape = shape;
-          }),
-        );
-        setStatus("");
-      } catch {
-        if (!disposed)
-          setStatus(
-            "Não foi possível abrir o modelo. Recarregue ou use o avatar anterior.",
-          );
-      }
-    }
-    start();
+    let live = true;
+    loadMesh()
+      .then((mesh) => {
+        if (live) {
+          meshRef.current = mesh;
+          setReady(1);
+        }
+      })
+      .catch(() => {
+        if (live) setReady(-1);
+      });
     return () => {
-      disposed = true;
-      cleanup?.();
+      live = false;
+      engine.current = null;
     };
   }, []);
-  function save() {
-    const inputs = [...root.current.querySelectorAll("input[type=number]")];
-    if (
-      !date ||
-      !inputs.some((i) => i.value) ||
-      inputs.some((i) => !i.reportValidity())
-    )
-      return setStatus(
-        "Confira a data e informe pelo menos uma medida válida.",
+  useEffect(() => {
+    if (ready !== 1) return;
+    const frame = requestAnimationFrame(() => {
+      const el = canvas.current;
+      const height = full
+        ? Math.max(
+            920,
+            Math.min(
+              1700,
+              Math.round((el.clientHeight * 640) / el.clientWidth),
+            ),
+          )
+        : 920;
+      if (!engine.current || el.height !== height) {
+        el.height = height;
+        engine.current = createRenderer(el, meshRef.current);
+      }
+      const result = engine.current(
+        model.female,
+        model.values,
+        model.goals,
+        (angle * Math.PI) / 180,
+        model.values[0],
+        zoom,
+        pan,
       );
-    const values = {};
-    inputs.forEach((input, i) => {
-      if (!input.value) return;
-      let k = [
-        "height",
-        "weight",
-        "fat",
-        "arm",
-        "thigh",
-        "calf",
-        "chest",
-        "waist",
-        "hips",
-        "neck",
-      ][i];
-      if (["arm", "thigh", "calf"].includes(k))
-        values[k + "Left"] = values[k + "Right"] = Number(input.value);
-      else values[k] = Number(input.value);
+      warn(result.limited);
     });
-    update((d) => {
-      d.bodyMeasurements.push({
-        id: "shape-" + Date.now(),
-        date,
-        values,
-        sex: root.current.querySelector("#sex").value,
-      });
-    });
-    setStatus("Medição registrada.");
+    return () => cancelAnimationFrame(frame);
+  }, [ready, model, angle, zoom, pan, full]);
+  useEffect(() => {
+    if (!full) return;
+    const old = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const key = (e) => {
+      if (e.key === "Escape") expand(false);
+    };
+    window.addEventListener("keydown", key);
+    return () => {
+      document.body.style.overflow = old;
+      window.removeEventListener("keydown", key);
+    };
+  }, [full]);
+  function resize(next) {
+    scale(next);
+    move(300 * (next - 1));
+  }
+  function rotate(e) {
+    if (!e.currentTarget.hasPointerCapture(e.pointerId) || !drag.current)
+      return;
+    const { x, y, a, p } = drag.current;
+    turn(Math.round(((a + (e.clientX - x) * 0.85) % 360) + 360) % 360);
+    const limit = 460 * (zoom - 1);
+    move(
+      Math.max(
+        -limit,
+        Math.min(
+          limit,
+          p + ((e.clientY - y) * 920) / e.currentTarget.clientHeight,
+        ),
+      ),
+    );
   }
   return (
-    <>
-      <section className="card natural">
-        <div ref={root} />
-        <p>{status}</p>
-        <label>
-          Data da medição
-          <input
-            type="date"
-            value={date}
-            onChange={(e) => setDate(e.target.value)}
-          />
-        </label>
-        <button className="primary" onClick={save}>
-          Registrar medidas
+    <div ref={box} className={"av-view" + (full ? " av-full" : "")}>
+      <div className="av-stage">
+        <div className="av-badge">{title}</div>
+        <button
+          className="av-expand"
+          aria-label={full ? "Sair da tela cheia" : "Ampliar visualização"}
+          onClick={() => expand(!full)}
+        >
+          {full ? <Minimize2 /> : <Maximize2 />}
         </button>
-        <details>
-          <summary>Medições ({data.bodyMeasurements.length})</summary>
-          {data.bodyMeasurements
-            .slice()
-            .reverse()
-            .map((r, i) => (
-              <p key={i}>
-                {r.date} ·{" "}
-                {Object.entries(r.values || {})
-                  .map(
-                    ([k, v]) =>
-                      (({
-                        armLeft: "Braço E",
-                        armRight: "Braço D",
-                        calfLeft: "Panturrilha E",
-                        calfRight: "Panturrilha D",
-                        thighLeft: "Coxa E",
-                        thighRight: "Coxa D",
-                        waist: "Cintura",
-                        hips: "Quadril",
-                        chest: "Tórax",
-                        fat: "Gordura %",
-                        weight: "Peso",
-                        height: "Altura",
-                        neck: "Pescoço",
-                        shoulders: "Ombros",
-                      })[k] || k) +
-                      " " +
-                      v,
-                  )
-                  .join(" · ")}
-              </p>
-            ))}
-        </details>
-      </section>
-      <button className="outline" onClick={() => setLegacy(!legacy)}>
-        Avatar anterior e medidas por lado
-      </button>
-      {legacy && (
-        <SkeletonAvatar
-          records={data.bodyMeasurements.filter(
-            (r) => !r.id?.startsWith("shape-"),
-          )}
-          onSave={(record) =>
-            update((d) => {
-              d.bodyMeasurements.push(record);
-            })
-          }
+        <canvas
+          id="model"
+          aria-label="Avatar 3D. Arraste para girar."
+          ref={canvas}
+          width="640"
+          height="920"
+          style={{ touchAction: zoom > 1 ? "none" : "pan-y" }}
+          onPointerDown={(e) => {
+            e.currentTarget.setPointerCapture(e.pointerId);
+            drag.current = { x: e.clientX, y: e.clientY, a: angle, p: pan };
+          }}
+          onPointerMove={rotate}
+        />
+        {ready !== 1 && (
+          <p role="status">
+            {ready === 0
+              ? "Carregando modelo…"
+              : "Não foi possível carregar o avatar. Reabra a aba com conexão."}
+          </p>
+        )}
+        <div className="av-tools">
+          <button
+            aria-label="Aumentar zoom"
+            disabled={zoom >= 2.5}
+            onClick={() => resize(zoom + 0.5)}
+          >
+            <ZoomIn />
+          </button>
+          <button
+            aria-label="Diminuir zoom"
+            disabled={zoom === 1}
+            onClick={() => resize(zoom - 0.5)}
+          >
+            <ZoomOut />
+          </button>
+          <button
+            aria-label="Restaurar vista"
+            onClick={() => {
+              resize(1);
+              turn(0);
+            }}
+          >
+            <RotateCcw />
+          </button>
+        </div>
+        <div className="av-caption">
+          {zoom > 1
+            ? "Arraste para girar ou mover na vertical"
+            : "Arraste para girar"}{" "}
+          · {angle}°
+        </div>
+      </div>
+      <div className="av-nav">
+        {["Frente", "Perfil", "Costas"].map((v, i) => (
+          <button
+            key={v}
+            aria-pressed={angle === 90 * i}
+            onClick={() => turn(90 * i)}
+          >
+            {v}
+          </button>
+        ))}
+      </div>
+      {warnings.length > 0 && (
+        <small>Limite visual do modelo · {warnings.join(" · ")}</small>
+      )}
+    </div>
+  );
+}
+
+function Summary({ values }) {
+  return (
+    <div id="stat" className="av-summary">
+      {["height", "weight", "fat"].map((k) => (
+        <div key={k}>
+          <small>{k === "fat" ? "Gordura" : metrics[k]}</small>
+          <strong>{format(values[k], k)}</strong>
+        </div>
+      ))}
+    </div>
+  );
+}
+function Field({ k, value, onChange, placeholder }) {
+  const [min, max] = range(k);
+  const id =
+    {
+      armLeft: "m0",
+      thighLeft: "m1",
+      calfLeft: "m2",
+      chest: "m3",
+      waist: "m4",
+      hips: "m5",
+      neck: "m6",
+    }[k] || k;
+  return (
+    <label>
+      {metrics[k]} ({unit(k)})
+      <input
+        id={id}
+        type="number"
+        step="any"
+        min={min}
+        max={max}
+        inputMode="decimal"
+        value={value ?? ""}
+        placeholder={placeholder || "—"}
+        onChange={(e) => onChange(k, e.target.value)}
+      />
+      {value && (
+        <input
+          type="range"
+          aria-label={"Ajustar " + metrics[k]}
+          min={min}
+          max={max}
+          step="0.1"
+          value={value}
+          onChange={(e) => onChange(k, e.target.value)}
         />
       )}
-    </>
+    </label>
+  );
+}
+function Editor({
+  goals,
+  form,
+  change,
+  sex,
+  setSex,
+  date,
+  setDate,
+  today,
+  submit,
+  cancel,
+  baseline,
+}) {
+  return (
+    <form className="card av-editor" onSubmit={submit}>
+      <h2>{goals ? "Definir metas" : "Registrar medidas"}</h2>
+      <p className="hint">
+        {goals
+          ? "Preencha apenas as metas desejadas. Apague o valor para remover uma meta."
+          : "Revise os valores antes de salvar. Deixe em branco o que não mediu."}
+      </p>
+      {!goals && (
+        <div className="av-grid">
+          <label>
+            Data da medição
+            <input
+              type="date"
+              value={date}
+              max={today}
+              required
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </label>
+          <label>
+            Modelo
+            <select
+              id="sex"
+              value={sex}
+              onChange={(e) => setSex(e.target.value)}
+            >
+              <option value="M">Masculino</option>
+              <option value="F">Feminino</option>
+            </select>
+          </label>
+        </div>
+      )}
+      {[
+        [0, 3, "Perfil"],
+        [3, 7, "Tronco"],
+        [13, 14, "Ombros"],
+        [7, 9, "Braços"],
+        [15, 17, "Antebraços"],
+        [9, 13, "Pernas"],
+        [14, 15, "Abdômen"],
+      ].map(([a, b, label]) => (
+        <fieldset key={a}>
+          <legend>{label}</legend>
+          {a === 13 && (
+            <p className="hint">
+              Passe a fita ao redor da parte mais larga dos dois ombros, com os
+              braços relaxados.
+            </p>
+          )}
+          {a === 15 && (
+            <p className="hint">
+              Meça a parte mais larga de cada antebraço, sem apertar a fita.
+            </p>
+          )}
+          <div className="av-grid">
+            {keys.slice(a, b).map((k) => (
+              <Field
+                key={k}
+                k={k}
+                value={form[k]}
+                placeholder={
+                  goals && baseline[k] ? "Atual " + baseline[k] : null
+                }
+                onChange={change}
+              />
+            ))}
+          </div>
+        </fieldset>
+      ))}
+      <p className="hint">
+        O modelo utiliza a média dos lados para braços, coxas e panturrilhas. O
+        abdômen aparece apenas nos registros e gráficos.
+      </p>
+      <div className="av-save">
+        <button type="button" className="outline" onClick={cancel}>
+          Cancelar
+        </button>
+        <button className="primary">
+          {goals ? "Salvar metas" : "Salvar medição"}
+        </button>
+      </div>
+    </form>
+  );
+}
+function Values({ values, previous }) {
+  return (
+    <div className="card av-values">
+      <div className="av-row">
+        <small>Medida</small>
+        <small>Valor</small>
+        <small>Variação</small>
+      </div>
+      {keys
+        .filter((k) => values[k])
+        .map((k) => (
+          <div key={k} className="av-row">
+            <span>{metrics[k]}</span>
+            <b>{format(values[k], k)}</b>
+            <span>{delta(values[k], previous?.[k], k)}</span>
+          </div>
+        ))}
+      <p className="hint">
+        Variação em relação ao registro anterior. Um traço indica que falta uma
+        medida para comparar.
+      </p>
+    </div>
+  );
+}
+function Goals({ current, targets, records }) {
+  return (
+    <div className="card av-values">
+      <h2>Metas de medidas</h2>
+      {keys
+        .filter((k) => targets[k])
+        .map((k) => {
+          const now = current[k],
+            target = targets[k],
+            first = records.find((r) => r.values[k])?.values[k];
+          const pct = progress(first, now, target);
+          return (
+            <div key={k} className="av-target">
+              <div>
+                <strong>{metrics[k]}</strong>
+                <b>
+                  {now === target
+                    ? "Meta atingida"
+                    : now
+                      ? "Até a meta " + delta(target, now, k)
+                      : "Sem medida atual"}
+                </b>
+              </div>
+              <div>
+                <span>Atual · {format(now, k)}</span>
+                <span>Meta · {format(target, k)}</span>
+              </div>
+              {pct !== null && (
+                <>
+                  <progress value={pct} max="100" />
+                  <small>
+                    {pct}% do caminho desde {format(first, k)}
+                  </small>
+                </>
+              )}
+            </div>
+          );
+        })}
+      <p className="hint">
+        A barra parte da primeira medição disponível de cada região. A diferença
+        indica quanto aumentar ou reduzir. A simulação não prevê resultados.
+      </p>
+    </div>
+  );
+}
+function initialProfile(data, records) {
+  let legacy;
+  try {
+    legacy = JSON.parse(localStorage.getItem("personal-gorila-avatar-v05"));
+  } catch {}
+  return currentProfile(data, records, legacy);
+}
+export default function Shape({ data, update }) {
+  const records = useMemo(
+    () => recordsOf(data.bodyMeasurements),
+    [data.bodyMeasurements],
+  );
+  const current = useMemo(
+    () => initialProfile(data, records),
+    [data.shape, records],
+  );
+  const targets = useMemo(
+    () => numeric(data.measurementGoals),
+    [data.measurementGoals],
+  );
+  const today = day(new Date());
+  const [tab, setTab] = useState(0),
+    [date, setDate] = useState(today),
+    [index, setIndex] = useState(null),
+    [edit, setEdit] = useState(false),
+    [form, setForm] = useState({}),
+    [sex, setSex] = useState(current.sex),
+    [notice, setNotice] = useState(""),
+    [showBase, base] = useState(false);
+  const at = index ?? records.length - 1,
+    selected = records[at],
+    goals = tab === 2;
+  const values = edit ? numeric(form) : goals ? targets : current.values;
+  const shown = useMemo(() => {
+    if (showBase) return current;
+    if (tab === 1 && selected) return selected;
+    if (!edit && !goals) return current;
+    const draft = edit ? numeric(form) : targets;
+    return {
+      sex: goals ? current.sex : sex,
+      values: goals ? { ...current.values, ...draft } : draft,
+    };
+  }, [current, targets, tab, selected, goals, sex, form, edit, showBase]);
+  function switchTo(t) {
+    setTab(t);
+    setEdit(false);
+    base(false);
+    setNotice("");
+    window.scrollTo(0, 0);
+  }
+  function begin() {
+    setForm(goals ? targets : current.values);
+    setSex(current.sex);
+    setDate(today);
+    setNotice("");
+    setEdit(true);
+    base(false);
+    window.scrollTo(0, 0);
+  }
+  function submit(e) {
+    e.preventDefault();
+    if (goals) {
+      update((d) => {
+        d.measurementGoals = { ...values };
+      });
+      setNotice("Metas salvas. Suas medições continuam iguais.");
+    } else {
+      if (!Object.keys(values).length) {
+        setNotice("Preencha ao menos uma medida.");
+        return;
+      }
+      const record = { id: "shape-" + Date.now(), date, sex, values };
+      const older =
+        date < (records.at(-1)?.date || (data.shape ? today : date));
+      update((d) => {
+        d.bodyMeasurements.push(record);
+        if (!older) d.shape = { sex, values };
+        else if (!d.shape) d.shape = current;
+      });
+      setIndex(null);
+      setNotice(
+        older
+          ? "Medição de " +
+              fmt(date) +
+              " incluída no histórico. O perfil atual foi mantido."
+          : "Medição de " + fmt(date) + " registrada.",
+      );
+    }
+    setEdit(false);
+    base(false);
+    window.scrollTo(0, 0);
+  }
+  const hasGoals = Object.keys(targets).length > 0;
+  const hasData = Object.keys(current.values).length > 0;
+  const same =
+    records.at(-1) &&
+    keys.every((k) => current.values[k] === records.at(-1).values[k]);
+  return (
+    <div className="av-hub">
+      <div className="av-tabs">
+        {["Medidas atuais", "Histórico", "Metas"].map((t, i) => (
+          <button
+            key={i}
+            disabled={edit}
+            aria-pressed={tab === i}
+            onClick={() => switchTo(i)}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+      {notice && (
+        <p className="av-note" role="status">
+          {notice}
+        </p>
+      )}
+      {tab === 1 && selected && (
+        <div className="av-date">
+          <button
+            aria-label="Medição anterior"
+            disabled={!at}
+            onClick={() => setIndex(at - 1)}
+          >
+            <ChevronLeft />
+          </button>
+          <select
+            aria-label="Data do histórico"
+            value={at}
+            onChange={(e) => setIndex(+e.target.value)}
+          >
+            {records
+              .map((r, i) => (
+                <option key={i} value={i}>
+                  {r.label}
+                </option>
+              ))
+              .reverse()}
+          </select>
+          <button
+            aria-label="Medição seguinte"
+            disabled={at === records.length - 1}
+            onClick={() => setIndex(at + 1)}
+          >
+            <ChevronRight />
+          </button>
+        </div>
+      )}
+      {tab === 1 && !selected ? (
+        <div className="card">
+          <h2>Histórico de medidas</h2>
+          <p>Salve uma medição para acompanhar as mudanças do seu corpo.</p>
+          <button className="primary" onClick={() => switchTo(0)}>
+            Ver medidas atuais
+          </button>
+        </div>
+      ) : (
+        <div className={"av-layout" + (edit ? " av-editing" : "")}>
+          <div className="av-left">
+            <Viewer
+              record={shown}
+              fallback={current.sex}
+              title={
+                showBase
+                  ? "Atual"
+                  : goals && (hasGoals || edit)
+                    ? "Simulação da meta"
+                    : tab === 1
+                      ? selected.label
+                      : edit
+                        ? "Prévia"
+                        : hasData
+                          ? "Atual"
+                          : "Referência"
+              }
+            />
+            {goals && (hasGoals || edit) && (
+              <button className="av-switch" onClick={() => base(!showBase)}>
+                <ArrowLeftRight size={16} />
+                {showBase ? "Ver meta" : "Ver medidas atuais"}
+              </button>
+            )}
+          </div>
+          <div className="av-right">
+            {!edit && <Summary values={shown.values} />}
+            {edit ? (
+              <Editor
+                {...{ goals, form, sex, setSex, today, date, setDate, submit }}
+                change={(key, value) => {
+                  setForm({ ...form, [key]: value });
+                  setNotice("");
+                  base(false);
+                }}
+                cancel={() => switchTo(tab)}
+                baseline={current.values}
+              />
+            ) : tab === 0 ? (
+              <>
+                <button className="primary full" onClick={begin}>
+                  {hasData ? "Atualizar medidas" : "Registrar medidas"}
+                </button>
+                {hasData ? (
+                  <>
+                    <p className="hint">
+                      {same
+                        ? "Última medição · " + records.at(-1).label
+                        : "Perfil atual · Salve uma medição para registrar estes valores."}
+                    </p>
+                    <Values
+                      values={current.values}
+                      previous={records.at(same ? -2 : -1)?.values}
+                    />
+                  </>
+                ) : (
+                  <p>
+                    O modelo usa proporções de referência até você registrar as
+                    medidas.
+                  </p>
+                )}
+              </>
+            ) : goals ? (
+              <>
+                <button className="primary full" onClick={begin}>
+                  {hasGoals ? "Editar metas" : "Definir metas"}
+                </button>
+                {hasGoals ? (
+                  <Goals
+                    current={current.values}
+                    targets={targets}
+                    records={records}
+                  />
+                ) : (
+                  <p>
+                    Escolha os valores que deseja alcançar. A prévia mantém as
+                    demais medidas do perfil.
+                  </p>
+                )}
+              </>
+            ) : (
+              <>
+                <Values
+                  values={selected.values}
+                  previous={records[at - 1]?.values}
+                />
+                <p className="hint">
+                  Para ver duas datas lado a lado, abra Evolução → Comparar.
+                </p>
+              </>
+            )}
+            <details className="av-about">
+              <summary>Como interpretar o avatar</summary>
+              <p>
+                Simulação aproximada. As medidas ausentes usam referências do
+                modelo. Ombros e antebraços têm ajustes locais limitados. As
+                medidas da fita não separam gordura e músculo. O modelo não
+                prevê resultados. Malha{" "}
+                <a href="https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data">
+                  MakeHuman (CC0)
+                </a>
+                .
+              </p>
+            </details>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 const labels = [
-    "Braço",
-    "Coxa",
-    "Panturrilha",
-    "Tórax / busto",
-    "Cintura",
-    "Quadril",
-    "Pescoço",
-  ],
-  mins = [15, 30, 20, 55, 45, 60, 20],
-  maxs = [65, 100, 70, 170, 180, 180, 65];
+  "Braço",
+  "Coxa",
+  "Panturrilha",
+  "Tórax / busto",
+  "Cintura",
+  "Quadril",
+  "Pescoço",
+];
 export async function loadMesh() {
   const res = await fetch("/shape.bin");
   if (!res.ok) throw Error();
@@ -194,124 +700,6 @@ export async function loadMesh() {
   ).json();
   return mesh;
 }
-function mount(root, mesh, stored, onChange) {
-  const canvas = root.querySelector("#model"),
-    draw = createRenderer(canvas, mesh);
-  let angle = 0,
-    frame = 0;
-  const by = (id) => root.querySelector("#" + id),
-    key = "natural-shape-body-v3",
-    ids = ["sex", "height", "weight", "fat", ...labels.map((_, i) => "m" + i)];
-
-  function refresh() {
-    if (!frame) frame = requestAnimationFrame(render);
-  }
-  labels.forEach((name, i) => {
-    let attr = ' min="' + mins[i] + '" max="' + maxs[i] + '" step="0.1"';
-    by("sizes").insertAdjacentHTML(
-      "beforeend",
-      "<label>" +
-        name +
-        ' (cm)<input type="number" id="m' +
-        i +
-        '"' +
-        attr +
-        '></label><input type="range" aria-label="' +
-        name +
-        '" id="r' +
-        i +
-        '"' +
-        attr +
-        ">",
-    );
-    by("r" + i).oninput = (e) => {
-      by("m" + i).value = e.target.value;
-      update();
-    };
-  });
-
-  if (stored) for (let id of ids) by(id).value = stored[id] ?? "";
-  function update(save = true) {
-    by("before").checked = false;
-    let bad = ids.find((id) => !by(id).validity.valid);
-    if (bad) {
-      by("savedShape").textContent =
-        "Confira o campo destacado antes de continuar.";
-      return;
-    }
-    if (save)
-      try {
-        onChange(Object.fromEntries(ids.map((id) => [id, by(id).value])));
-        by("savedShape").textContent = "Perfil corporal salvo neste navegador.";
-      } catch {
-        by("savedShape").textContent = "Medidas disponíveis só nesta sessão.";
-      }
-    refresh();
-  }
-  for (let id of ids) by(id).addEventListener("input", update);
-  by("restore").onclick = () => {
-    for (let i = 0; i < 7; i++) by("m" + i).value = "";
-    update();
-  };
-  by("before").onchange = refresh;
-  root.querySelectorAll("[data-angle]").forEach(
-    (b) =>
-      (b.onclick = () => {
-        angle = (b.dataset.angle * Math.PI) / 180;
-        refresh();
-      }),
-  );
-  let last;
-  canvas.onpointerdown = (e) => {
-    canvas.setPointerCapture(e.pointerId);
-    last = e.clientX;
-  };
-  canvas.onpointermove = (e) => {
-    if (canvas.hasPointerCapture(e.pointerId)) {
-      angle += (e.clientX - last) * 0.016;
-      last = e.clientX;
-      refresh();
-    }
-  };
-  function render() {
-    frame = 0;
-    const female = by("sex").value === "F",
-      reference = by("before").checked;
-    const ref = female ? [165, 61, 25] : [175, 75, 16];
-    const values = ["height", "weight", "fat"].map((id, i) => {
-      by(id).placeholder = ref[i];
-      return reference || !by(id).validity.valid
-        ? ref[i]
-        : +by(id).value || ref[i];
-    });
-    const goals = labels.map((_, i) => {
-      let input = by("m" + i);
-      return !reference && input.validity.valid ? +input.value : 0;
-    });
-    const { approx, limited } = draw(female, values, goals, angle);
-    if (!reference)
-      approx.forEach((value, i) => {
-        let input = by("m" + i);
-        input.placeholder = value.toFixed(1);
-        by("r" + i).value = input.value || value;
-      });
-    const [ht, wt, bf] = values;
-    by("stat").textContent =
-      (reference ? "Referência · " : "") +
-      ht +
-      " cm · " +
-      wt +
-      " kg · " +
-      bf +
-      "% de gordura";
-    by("warning").textContent = limited.length
-      ? "Limite visual da malha — " + limited.join(", ")
-      : "";
-  }
-  update(false);
-  return () => cancelAnimationFrame(frame);
-}
-
 export function createRenderer(canvas, [models, faces, targets]) {
   const clamp = (x, l, h) => Math.min(h, Math.max(l, x));
   const ctx = canvas.getContext("2d"),
@@ -322,7 +710,15 @@ export function createRenderer(canvas, [models, faces, targets]) {
   const v = new Float32Array(models[0][0].length),
     normal = new Float32Array(models[0][0].length),
     light = new Float32Array(models[0][0].length);
-  return function render(female, [ht, wt, bf], goals, angle, maxHeight = ht) {
+  return function render(
+    female,
+    [ht, wt, bf],
+    goals,
+    angle,
+    maxHeight = ht,
+    zoom = 1,
+    pan = 0,
+  ) {
     normal.fill(0);
     depth.fill(-Infinity);
     buf.data.fill(0);
@@ -342,7 +738,8 @@ export function createRenderer(canvas, [models, faces, targets]) {
       }
     }
     let unit = ht / (high - low),
-      scale = unit * Math.min(4.35, 854 / maxHeight);
+      scale = unit * Math.min(4.35, 854 / maxHeight) * zoom,
+      floor = H / 2 + ((high - low) * scale) / 2 + pan;
     function measure(path) {
       let sum = 0;
       for (let k = 1; k < path.length; k++) {
@@ -375,6 +772,7 @@ export function createRenderer(canvas, [models, faces, targets]) {
           v[j * 3 + 2] += z * t;
         }
       });
+    fitUpperBody(v, base, female, goals, unit);
     const approx = targets.map(([path], i) => {
       const value = measure(path);
       if (goals[i] && Math.abs(value - goals[i]) > 1)
@@ -388,7 +786,7 @@ export function createRenderer(canvas, [models, faces, targets]) {
         y = v[i + 1],
         z = v[i + 2] - 450;
       v[i] = W / 2 + scale * (x * c + z * s);
-      v[i + 1] = 888 - scale * (y - low);
+      v[i + 1] = floor - scale * (y - low);
       v[i + 2] = scale * (z * c - x * s);
     }
     for (let j = 0; j < faces.length; j += 3) {
@@ -448,7 +846,7 @@ export function createRenderer(canvas, [models, faces, targets]) {
           if (z <= depth[p]) continue;
           depth[p] = z;
           let L = h * light[a] + r * light[b] + t * light[d],
-            level = (888 - Y) / (scale * (high - low)),
+            level = (floor - Y) / (scale * (high - low)),
             bodyX = Math.abs(h * base[a] + r * base[b] + t * base[d]),
             top =
               female &&
@@ -464,9 +862,9 @@ export function createRenderer(canvas, [models, faces, targets]) {
             belt =
               shorts &&
               (top ? level < 0.662 : level > (female ? 0.553 : 0.568));
-          buf.data[p * 4] = L * (belt ? 170 : shorts ? 43 : 206);
-          buf.data[p * 4 + 1] = L * (belt ? 218 : shorts ? 85 : 222);
-          buf.data[p * 4 + 2] = L * (belt ? 120 : shorts ? 89 : 215);
+          buf.data[p * 4] = L * (belt ? 170 : shorts ? 57 : 220);
+          buf.data[p * 4 + 1] = L * (belt ? 218 : shorts ? 71 : 224);
+          buf.data[p * 4 + 2] = L * (belt ? 120 : shorts ? 51 : 206);
           buf.data[p * 4 + 3] = 255;
         }
     }

@@ -80,6 +80,9 @@ export function profile(r, fallback) {
     v.waist,
     v.hips,
     v.neck,
+    v.shoulders,
+    v.forearmLeft,
+    v.forearmRight,
   ].map((x) => x || 0);
   return {
     values,

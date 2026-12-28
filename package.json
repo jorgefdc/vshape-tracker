@@ -7,7 +7,7 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test src/avatar/skeleton.test.js src/natural.test.js src/trends.test.js"
+    "test": "node --test src/avatar/skeleton.test.js src/natural.test.js src/trends.test.js src/avatarProfile.test.js"
   },
   "dependencies": {
     "react": "^18.3.1",
