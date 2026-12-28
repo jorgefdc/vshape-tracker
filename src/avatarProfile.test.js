@@ -40,3 +40,38 @@ test("os antebraços são independentes e o ajuste preserva as articulações", 
   assert.deepEqual(shoulder.slice(0, 9), base.slice(0, 9));
   assert.ok(shoulder[9] > base[9]);
 });
+
+import { composition, refineTorso, applyComposition } from "./composition.js";
+import { readFileSync } from "node:fs";
+import { gunzipSync } from "node:zlib";
+
+test("relevo varia com massa magra e gordura nos dois modelos", () => {
+  for (const female of [false, true]) {
+    const lean = female ? 19 : 23;
+    const fat = female ? 16 : 9;
+    const a = composition(female, lean, fat);
+    const b = composition(female, lean, fat + 10);
+    const c = composition(female, lean, fat + 22);
+    assert.ok(a.relief > b.relief && b.relief > c.relief);
+    assert.ok(a.fullness < b.fullness && b.fullness < c.fullness);
+    assert.ok(a.relief > composition(female, lean - 5, fat).relief);
+  }
+});
+
+test("refino mantém índices das medidas e não modifica a malha original", () => {
+  const mesh = JSON.parse(gunzipSync(readFileSync("public/shape.bin")));
+  const [models, faces, targets] = refineTorso(mesh);
+  assert.ok(faces.length > mesh[1].length);
+  assert.ok(faces.every((i) => i >= 0 && i * 3 < models[0][0].length));
+  for (const [i, target] of targets.entries())
+    assert.deepEqual(target[0], mesh[2][i][0]);
+  for (const [i, [base]] of models.entries()) {
+    const a = Float32Array.from(base),
+      b = a.slice();
+    applyComposition(a, base, !!i, 21, 13);
+    applyComposition(b, base, !!i, 21, 34);
+    assert.ok(a.every(Number.isFinite) && b.every(Number.isFinite));
+    assert.ok(a.some((x, j) => Math.abs(x - b[j]) > 30));
+    assert.deepEqual(base.slice(0, mesh[0][i][0].length), mesh[0][i][0]);
+  }
+});

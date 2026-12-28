@@ -1,3 +1,4 @@
+import { applyComposition, refineTorso } from "./composition.js";
 import React, { useEffect, useRef, useState, useMemo } from "react";
 import {
   Maximize2,
@@ -667,10 +668,12 @@ export default function Shape({ data, update }) {
             <details className="av-about">
               <summary>Como interpretar o avatar</summary>
               <p>
-                Simulação aproximada. As medidas ausentes usam referências do
-                modelo. Ombros e antebraços têm ajustes locais limitados. As
-                medidas da fita não separam gordura e músculo. O modelo não
-                prevê resultados. Malha{" "}
+                A definição muscular é ilustrativa e varia com a massa magra
+                estimada e o percentual de gordura informado. A distribuição de
+                gordura varia de pessoa para pessoa. As medidas ausentes usam
+                referências do modelo. Ombros e antebraços têm ajustes locais
+                limitados. As medidas da fita não separam gordura e músculo. O
+                modelo não prevê resultados. Malha{" "}
                 <a href="https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data">
                   MakeHuman (CC0)
                 </a>
@@ -692,7 +695,14 @@ const labels = [
   "Quadril",
   "Pescoço",
 ];
-export async function loadMesh() {
+let sharedMesh;
+export function loadMesh() {
+  return (sharedMesh ??= fetchMesh().catch((error) => {
+    sharedMesh = undefined;
+    throw error;
+  }));
+}
+async function fetchMesh() {
   const res = await fetch("/shape.bin");
   if (!res.ok) throw Error();
   const mesh = await new Response(
@@ -700,7 +710,8 @@ export async function loadMesh() {
   ).json();
   return mesh;
 }
-export function createRenderer(canvas, [models, faces, targets]) {
+export function createRenderer(canvas, mesh) {
+  const [models, faces, targets] = refineTorso(mesh);
   const clamp = (x, l, h) => Math.min(h, Math.max(l, x));
   const ctx = canvas.getContext("2d"),
     W = canvas.width,
@@ -709,6 +720,7 @@ export function createRenderer(canvas, [models, faces, targets]) {
     depth = new Float32Array(W * H);
   const v = new Float32Array(models[0][0].length),
     normal = new Float32Array(models[0][0].length),
+    smoothNormal = new Float32Array(models[0][0].length),
     light = new Float32Array(models[0][0].length);
   return function render(
     female,
@@ -737,6 +749,7 @@ export function createRenderer(canvas, [models, faces, targets]) {
         high = Math.max(high, v[j]);
       }
     }
+    applyComposition(v, base, female, lean, bf);
     let unit = ht / (high - low),
       scale = unit * Math.min(4.35, 854 / maxHeight) * zoom,
       floor = H / 2 + ((high - low) * scale) / 2 + pan;
@@ -805,16 +818,30 @@ export function createRenderer(canvas, [models, faces, targets]) {
         normal[k + 2] += y * X - x * Y;
       }
     }
+    // Blend adjacent face normals to soften the transitions between facets.
+    smoothNormal.fill(0);
+    for (let j = 0; j < faces.length; j += 3) {
+      const a = faces[j] * 3,
+        b = faces[j + 1] * 3,
+        d = faces[j + 2] * 3;
+      for (let k = 0; k < 3; k++) {
+        const sum = normal[a + k] + normal[b + k] + normal[d + k];
+        smoothNormal[a + k] += sum;
+        smoothNormal[b + k] += sum;
+        smoothNormal[d + k] += sum;
+      }
+    }
     for (let i = 0; i < v.length; i += 3) {
-      let x = normal[i],
-        y = normal[i + 1],
-        z = normal[i + 2],
+      const factor = 0.045;
+      let x = normal[i] + factor * smoothNormal[i],
+        y = normal[i + 1] + factor * smoothNormal[i + 1],
+        z = normal[i + 2] + factor * smoothNormal[i + 2],
         l = Math.hypot(x, y, z) || 1;
       light[i] =
-        0.33 +
-        0.63 * Math.max(0, (-0.48 * x - 0.63 * y + 0.61 * z) / l) +
-        0.25 * Math.max(0, x / l) ** 3 +
-        0.23 * Math.max(0, (-0.27 * x - 0.35 * y + 0.899 * z) / l) ** 18;
+        0.29 +
+        0.68 * Math.max(0, (-0.48 * x - 0.76 * y + 0.44 * z) / l) +
+        0.37 * Math.max(0, (0.96 * x - 0.28 * y) / l) ** 3 +
+        0.14 * Math.max(0, (-0.27 * x - 0.35 * y + 0.899 * z) / l) ** 18;
     }
     for (let j = 0; j < faces.length; j += 3) {
       let a = 3 * faces[j],
@@ -840,7 +867,7 @@ export function createRenderer(canvas, [models, faces, targets]) {
           let r = ((X - x) * V - (Y - y) * U) / det,
             t = (u * (Y - y) - w * (X - x)) / det,
             h = 1 - r - t;
-          if (r < 0 || t < 0 || h < 0) continue;
+          if (r < -1e-6 || t < -1e-6 || h < -1e-6) continue;
           let p = Y * W + X,
             z = h * v[a + 2] + r * v[b + 2] + t * v[d + 2];
           if (z <= depth[p]) continue;
