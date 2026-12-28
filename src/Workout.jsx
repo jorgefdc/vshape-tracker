@@ -1,3 +1,4 @@
+import { groups } from "./choices";
 import React, { useState } from "react";
 import {
   CalendarDays,
@@ -81,22 +82,39 @@ export default function Workout({
           <ArrowRight size={17} />
         </button>
       )}
-      <div className="filters ns-select">
-        {Object.entries(available).map(([k, r]) => (
-          <button
-            key={k}
-            className={day === k ? "active" : ""}
-            onClick={() => select(k)}
-          >
-            {k.startsWith("custom_") ? r.name : "Treino " + k}
-          </button>
-        ))}
+      <select
+        className="ns-picker"
+        aria-label="Escolher treino"
+        value={day}
+        onChange={(e) => select(e.target.value)}
+      >
         {live && (
-          <button className={day === "Natural" ? "active" : ""} onClick={start}>
-            Plano semanal
-          </button>
+          <option value="Natural">Plano semanal · {live.planned.title}</option>
         )}
-      </div>
+        {groups.map(([label, keys]) => (
+          <optgroup key={label} label={label}>
+            {[...keys].map((k) => (
+              <option key={k} value={k}>
+                {k} · {available[k].name}
+                {data.sessions[k] ? " (em andamento)" : ""}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+        {Object.keys(data.customRoutines).some((k) =>
+          k.startsWith("custom_"),
+        ) && (
+          <optgroup label="Personalizados">
+            {Object.entries(available)
+              .filter(([k]) => k.startsWith("custom_"))
+              .map(([k, r]) => (
+                <option key={k} value={k}>
+                  {r.name}
+                </option>
+              ))}
+          </optgroup>
+        )}
+      </select>
       <section className="ns-hero">
         <svg
           className="ns-lines"

@@ -35,11 +35,7 @@ export default function Shape({ data, update }) {
       cleanup;
     async function start() {
       try {
-        const res = await fetch("/shape.bin");
-        if (!res.ok) throw Error();
-        const mesh = await new Response(
-          res.body.pipeThrough(new DecompressionStream("gzip")),
-        ).json();
+        const mesh = await loadMesh();
         if (disposed) return;
         root.current.innerHTML = `<section id="bodyPanel"><h2>Perfil do atleta</h2>
 <div id="shape"><figure><canvas id="model" width="640" height="920" aria-label="Modelo corporal tridimensional com medidas ajustáveis"></canvas><div style="color:white;text-align:center;font-size:14px" id="stat"></div><nav><button type="button" data-angle="0">Frente</button><button type="button" data-angle="90">Perfil</button><button type="button" data-angle="180">Costas</button></nav></figure>
@@ -179,30 +175,34 @@ export default function Shape({ data, update }) {
     </>
   );
 }
-function mount(root, [models, faces, targets], stored, onChange) {
+const labels = [
+    "Braço",
+    "Coxa",
+    "Panturrilha",
+    "Tórax / busto",
+    "Cintura",
+    "Quadril",
+    "Pescoço",
+  ],
+  mins = [15, 30, 20, 55, 45, 60, 20],
+  maxs = [65, 100, 70, 170, 180, 180, 65];
+export async function loadMesh() {
+  const res = await fetch("/shape.bin");
+  if (!res.ok) throw Error();
+  const mesh = await new Response(
+    res.body.pipeThrough(new DecompressionStream("gzip")),
+  ).json();
+  return mesh;
+}
+function mount(root, mesh, stored, onChange) {
   const canvas = root.querySelector("#model"),
-    ctx = canvas.getContext("2d"),
-    W = canvas.width,
-    H = canvas.height,
-    buf = ctx.createImageData(W, H),
-    depth = new Float32Array(W * H);
-  const labels = [
-      "Braço",
-      "Coxa",
-      "Panturrilha",
-      "Tórax / busto",
-      "Cintura",
-      "Quadril",
-      "Pescoço",
-    ],
-    mins = [15, 30, 20, 55, 45, 60, 20],
-    maxs = [65, 100, 70, 170, 180, 180, 65];
+    draw = createRenderer(canvas, mesh);
   let angle = 0,
     frame = 0;
   const by = (id) => root.querySelector("#" + id),
     key = "natural-shape-body-v3",
     ids = ["sex", "height", "weight", "fat", ...labels.map((_, i) => "m" + i)];
-  const clamp = (x, l, h) => Math.min(h, Math.max(l, x));
+
   function refresh() {
     if (!frame) frame = requestAnimationFrame(render);
   }
@@ -273,24 +273,60 @@ function mount(root, [models, faces, targets], stored, onChange) {
       refresh();
     }
   };
-  const v = new Float32Array(models[0][0].length),
-    normal = new Float32Array(models[0][0].length),
-    light = new Float32Array(models[0][0].length);
   function render() {
     frame = 0;
-    normal.fill(0);
-    depth.fill(-Infinity);
-    buf.data.fill(0);
-    let female = by("sex").value === "F",
+    const female = by("sex").value === "F",
       reference = by("before").checked;
-    let [base, muscle, bulk] = models[+female],
-      ref = female ? [165, 61, 25] : [175, 75, 16];
-    let [ht, wt, bf] = ["height", "weight", "fat"].map((id, i) => {
+    const ref = female ? [165, 61, 25] : [175, 75, 16];
+    const values = ["height", "weight", "fat"].map((id, i) => {
       by(id).placeholder = ref[i];
       return reference || !by(id).validity.valid
         ? ref[i]
         : +by(id).value || ref[i];
     });
+    const goals = labels.map((_, i) => {
+      let input = by("m" + i);
+      return !reference && input.validity.valid ? +input.value : 0;
+    });
+    const { approx, limited } = draw(female, values, goals, angle);
+    if (!reference)
+      approx.forEach((value, i) => {
+        let input = by("m" + i);
+        input.placeholder = value.toFixed(1);
+        by("r" + i).value = input.value || value;
+      });
+    const [ht, wt, bf] = values;
+    by("stat").textContent =
+      (reference ? "Referência · " : "") +
+      ht +
+      " cm · " +
+      wt +
+      " kg · " +
+      bf +
+      "% de gordura";
+    by("warning").textContent = limited.length
+      ? "Limite visual da malha — " + limited.join(", ")
+      : "";
+  }
+  update(false);
+  return () => cancelAnimationFrame(frame);
+}
+
+export function createRenderer(canvas, [models, faces, targets]) {
+  const clamp = (x, l, h) => Math.min(h, Math.max(l, x));
+  const ctx = canvas.getContext("2d"),
+    W = canvas.width,
+    H = canvas.height,
+    buf = ctx.createImageData(W, H),
+    depth = new Float32Array(W * H);
+  const v = new Float32Array(models[0][0].length),
+    normal = new Float32Array(models[0][0].length),
+    light = new Float32Array(models[0][0].length);
+  return function render(female, [ht, wt, bf], goals, angle, maxHeight = ht) {
+    normal.fill(0);
+    depth.fill(-Infinity);
+    buf.data.fill(0);
+    const [base, muscle, bulk] = models[+female];
     let index = wt / (ht / 100) ** 2,
       lean = index * (1 - bf / 100),
       fat = (index * bf) / 100;
@@ -306,7 +342,7 @@ function mount(root, [models, faces, targets], stored, onChange) {
       }
     }
     let unit = ht / (high - low),
-      scale = unit * Math.min(4.35, 854 / ht);
+      scale = unit * Math.min(4.35, 854 / maxHeight);
     function measure(path) {
       let sum = 0;
       for (let k = 1; k < path.length; k++) {
@@ -320,13 +356,12 @@ function mount(root, [models, faces, targets], stored, onChange) {
       }
       return sum * unit;
     }
-    let amounts = labels.map(() => 0),
+    let amounts = goals.map(() => 0),
       limited = [];
     for (let pass = 0; pass < 4; pass++)
       targets.forEach(([path, step, offsets], i) => {
-        let input = by("m" + i),
-          goal = +input.value;
-        if (reference || !goal || !input.validity.valid) return;
+        const goal = goals[i];
+        if (!goal) return;
         let amount = clamp(
           amounts[i] + (goal - measure(path)) / (step * 100 * unit),
           -1.15,
@@ -340,26 +375,12 @@ function mount(root, [models, faces, targets], stored, onChange) {
           v[j * 3 + 2] += z * t;
         }
       });
-    if (!reference)
-      targets.forEach(([path], i) => {
-        let approx = measure(path),
-          input = by("m" + i);
-        input.placeholder = approx.toFixed(1);
-        by("r" + i).value = input.value || approx;
-        if (input.value && Math.abs(approx - input.value) > 1)
-          limited.push(labels[i] + " ≈ " + approx.toFixed(1) + " cm");
-      });
-    by("stat").textContent =
-      (reference ? "Referência · " : "") +
-      ht +
-      " cm · " +
-      wt +
-      " kg · " +
-      bf +
-      "% de gordura";
-    by("warning").textContent = limited.length
-      ? "Limite visual da malha — " + limited.join(", ")
-      : "";
+    const approx = targets.map(([path], i) => {
+      const value = measure(path);
+      if (goals[i] && Math.abs(value - goals[i]) > 1)
+        limited.push(labels[i] + " ≈ " + value.toFixed(1) + " cm");
+      return value;
+    });
     let s = Math.sin(angle),
       c = Math.cos(angle);
     for (let i = 0; i < v.length; i += 3) {
@@ -450,8 +471,6 @@ function mount(root, [models, faces, targets], stored, onChange) {
         }
     }
     ctx.putImageData(buf, 0, 0);
-  }
-
-  update(false);
-  return () => cancelAnimationFrame(frame);
+    return { approx, limited };
+  };
 }

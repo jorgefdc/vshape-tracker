@@ -129,7 +129,7 @@ export default function SkeletonAvatar({records=[],onSave}){
   if(!valid){setSavedMessage('Confira os valores: algumas medidas estão fora dos limites indicados.');return}
   if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(measurementDate)){setSavedMessage('Informe uma data válida.');return}
   if(!onSave){setSavedMessage('Medidas mantidas somente neste aparelho.');return}
-  onSave({id:'avatar-'+Date.now(),date:measurementDate,createdAt:new Date().toISOString(),values:Object.fromEntries(MEASURES.map(([id])=>[id,parseNumber(values[id])]))});
+  onSave({sex,id:'avatar-'+Date.now(),date:measurementDate,createdAt:new Date().toISOString(),values:Object.fromEntries(MEASURES.map(([id])=>[id,parseNumber(values[id])]))});
   setSavedMessage('Medidas registradas no histórico corporal deste aparelho.');
  }
  return <section className="card avatar-card">

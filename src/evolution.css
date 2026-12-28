@@ -1,0 +1,145 @@
+.evolution .filters {
+  display: grid;
+  gap: 5px;
+}
+.evolution .ev-tabs {
+  grid-template-columns: repeat(3, 1fr);
+}
+.evolution .filters button {
+  padding: 12px 0;
+  font-size: 14px;
+}
+.evolution .ev-range {
+  grid-template-columns: repeat(5, 1fr);
+}
+.ev-range button:not(.active) {
+  background: transparent;
+  border-color: transparent;
+}
+.evolution .ev-range button {
+  font-size: 12px;
+  padding: 9px 0;
+}
+.evolution select,
+.ns-picker {
+  margin-top: 8px;
+  text-align: left;
+  background: #10130f;
+  padding: 12px 8px;
+  border: 1px solid var(--line);
+  font-size: 15px;
+  color: var(--milk);
+}
+.ev-kpi,
+.ev-cursor {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+  font-size: 13px;
+}
+.ev-kpi {
+  margin-top: 19px;
+  flex-wrap: wrap;
+}
+.ev-kpi strong {
+  font-size: 29px;
+  letter-spacing: -0.04em;
+}
+.ev-kpi small {
+  font-size: 16px;
+}
+.ev-kpi span {
+  color: var(--leaf);
+  background: #293423;
+  padding: 6px 8px;
+  border-radius: 8px;
+}
+.ev-graph {
+  width: 100%;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+.ev-graph text {
+  fill: var(--dim);
+  font-size: 11px;
+}
+.ev-cursor button {
+  display: grid;
+  place-items: center;
+  padding: 11px;
+}
+.evolution summary {
+  padding: 13px 0;
+  color: var(--leaf);
+  font-size: 14px;
+}
+.evolution .stat strong {
+  font-size: clamp(16px, 4.8vw, 25px);
+  overflow-wrap: anywhere;
+}
+.ev-dates,
+.ev-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+.ev-dates label {
+  color: var(--leaf);
+  font-size: 14px;
+  min-width: 0;
+}
+.ev-dates select {
+  font-size: 13px;
+  padding: 10px 2px;
+}
+.ev-pair > div {
+  background: radial-gradient(#475641, #1d251b);
+  text-align: center;
+  border-radius: 14px;
+  padding-bottom: 9px;
+}
+.ev-pair canvas {
+  display: block;
+  width: 100%;
+}
+.ev-pair small {
+  font-size: 12px;
+}
+.ev-pair + .filters {
+  grid-template-columns: repeat(3, 1fr);
+}
+.evolution input[type="range"] {
+  width: 100%;
+}
+.evolution table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  text-align: right;
+}
+.evolution td,
+.evolution th {
+  border-bottom: 1px solid var(--line);
+  padding: 11px 2px;
+}
+.evolution td:first-child,
+.evolution th:first-child {
+  text-align: left;
+}
+.evolution td:last-child {
+  color: var(--leaf);
+  white-space: nowrap;
+}
+.ns-picker {
+  margin: 12px 0;
+}
+@media (max-width: 375px) {
+  .evolution table {
+    font-size: 11px;
+  }
+  .evolution .ev-range button {
+    font-size: 11px;
+  }
+}
