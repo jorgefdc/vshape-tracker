@@ -1,5 +1,5 @@
 import { SheetLink } from "./SheetPlanner";
-import { nextSheet } from "./sheetPlan";
+import { nextSheet, weeklySheets } from "./sheetPlan";
 import React, { useState } from "react";
 import {
   ArrowUp,
@@ -114,6 +114,22 @@ function Exercise({ item, index, count, change, move, remove }) {
   );
 }
 
+function ExerciseList({ r }) {
+  return (
+    <details>
+      <summary>Ver exercícios</summary>
+      {r.ex.map(([name, , , sets, reps, rest], i) => (
+        <div className="line" key={i}>
+          <span>{name}</span>
+          <b>
+            {sets} × {reps} · {rest}s
+          </b>
+        </div>
+      ))}
+    </details>
+  );
+}
+
 export default function MyWorkouts({
   data,
   available,
@@ -123,12 +139,12 @@ export default function MyWorkouts({
   draft,
   setDraft,
   start,
+  startWeekly,
   save,
   remove,
   children,
 }) {
-  function open(id, copy = false) {
-    const r = available[id];
+  function open(id, copy = false, r = available[id]) {
     setDraft({
       id: copy ? null : id,
       name: r ? (copy ? r.name + " · cópia" : r.name) : "",
@@ -254,10 +270,59 @@ export default function MyWorkouts({
         </div>
       </form>
     );
+  const week = tab === "mine" ? weeklySheets(data) : [];
+  // A single linked sheet already has its own editable card.
+  const generated = week.filter((d) => d.sources.length !== 1);
   const ids =
     tab === "models"
       ? Object.keys(choices)
       : Object.keys(data.customRoutines).reverse();
+  const suggestionsLast =
+    !data.natural && !data.sheetPlan?.active && ids.length > 0;
+  const planCards = generated.length > 0 && (
+    <>
+      <h2>
+        {data.sheetPlan?.active
+          ? "Fichas combinadas"
+          : data.natural
+            ? "Fichas do plano semanal"
+            : "Fichas sugeridas pelo plano semanal"}
+      </h2>
+      {generated.map(({ slot, sheet, current, done, label }) => (
+        <section key={slot} className="card mw-card weekly-sheet">
+          <small>
+            {label} · {sheet.ex.length}{" "}
+            {sheet.ex.length === 1 ? "exercício" : "exercícios"} ·{" "}
+            {sheet.ex.reduce((n, row) => n + Number(row[3]), 0)} séries
+          </small>
+          <h2>{sheet.name}</h2>
+          <p>{sheet.focus}</p>
+          <ExerciseList r={sheet} />
+          <div className="mw-actions">
+            {!done && (
+              <button
+                className="primary"
+                disabled={!!data.sessions.Natural && !current}
+                onClick={() => startWeekly(slot)}
+              >
+                <Play size={15} />
+                {current ? "Retomar" : "Iniciar plano"}
+              </button>
+            )}
+            {!!sheet.ex.length && (
+              <button
+                className="outline"
+                onClick={() => open(null, true, sheet)}
+              >
+                <Copy size={15} />
+                Editar cópia
+              </button>
+            )}
+          </div>
+        </section>
+      ))}
+    </>
+  );
   return (
     <div className="mw">
       <h1>Meus treinos</h1>
@@ -283,7 +348,7 @@ export default function MyWorkouts({
         <>
           {tab === "mine" ? (
             <>
-              {!ids.length && (
+              {!ids.length && !generated.length && (
                 <section className="card">
                   <h2>Monte sua primeira ficha</h2>
                   <p>
@@ -295,6 +360,10 @@ export default function MyWorkouts({
               <button className="primary full" onClick={() => open(null)}>
                 <Plus size={18} /> Criar treino
               </button>
+              {!suggestionsLast && planCards}
+              {!suggestionsLast && generated.length > 0 && ids.length > 0 && (
+                <h2>Fichas pessoais</h2>
+              )}
             </>
           ) : (
             <p>
@@ -331,19 +400,9 @@ export default function MyWorkouts({
                     {session.routineName}.
                   </p>
                 )}
-                <details>
-                  <summary>Ver exercícios</summary>
-                  {r.ex.map(([name, , , sets, reps, rest], i) => (
-                    <div className="line" key={i}>
-                      <span>{name}</span>
-                      <b>
-                        {sets} × {reps} · {rest}s
-                      </b>
-                    </div>
-                  ))}
-                </details>
+                <ExerciseList r={r} />
                 {tab === "mine" && (
-                  <SheetLink {...{ data, id, update, setTab }} />
+                  <SheetLink week={week} {...{ data, id, update, setTab }} />
                 )}
                 <div className="mw-actions">
                   <button className="primary" onClick={() => start(id)}>
@@ -379,6 +438,7 @@ export default function MyWorkouts({
               </section>
             );
           })}
+          {suggestionsLast && planCards}
         </>
       )}
     </div>

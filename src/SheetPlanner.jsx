@@ -9,15 +9,25 @@ import {
 import { WeekGrade } from "./Quality";
 import CancelWorkout from "./CancelWorkout";
 
-export function SheetLink({ data, id, update, setTab }) {
+export function SheetLink({ week, data, id, update, setTab }) {
   const plan = data.sheetPlan || emptyPlan();
   const locked = lockedSlots(plan);
+  const scheduled = week.filter((d) => d.sources.some((s) => s.id === id));
   const assigned = days.filter((_, i) => plan.links[i] === id);
   return (
     <div className="sheet-link">
       {assigned.length > 0 && (
         <button className="outline full" onClick={() => setTab("plan")}>
-          {plan.active ? "Na agenda" : "Plano pausado"} · {assigned.join(" · ")}
+          {plan.active
+            ? scheduled.length
+              ? scheduled
+                  .map(
+                    (d) =>
+                      d.label + (d.sources.length > 1 ? " (combinado)" : ""),
+                  )
+                  .join(" / ")
+              : "Sem dia disponível"
+            : "Plano pausado · " + assigned.join(" · ")}
         </button>
       )}
       <label>

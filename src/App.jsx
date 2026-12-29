@@ -1,4 +1,4 @@
-import {completedSheet,nextSheet,startLinked,emptyPlan,activePlan} from "./sheetPlan";
+import {completedSheet,nextSheet,startWeekly,emptyPlan,activePlan} from "./sheetPlan";
 import SheetPlanner from "./SheetPlanner";
 import PwaUpdates from "./PwaUpdates";
 import AndroidUpdates,{useAndroidUpdates} from "./AndroidUpdates";
@@ -102,8 +102,8 @@ export default function App(){
   });
   setRoutineDraft(null);setTab('mine');setDay(id);window.scrollTo(0,0)
  }
- function openLinked(slot){
-   update(d=>{if(!d.sessions.Natural)startLinked(d,slot);if(d.sessions.Natural)d.sessions.Natural.focus=true});
+ function openWeekly(slot){
+   update(d=>{if(!d.sessions.Natural)startWeekly(d,slot);if(d.sessions.Natural)d.sessions.Natural.focus=true});
    setDay("Natural");setQuickAdd(null);setRunning(null);setPage("train");window.scrollTo(0,0)
  }
  function removeRoutine(id){
@@ -115,11 +115,11 @@ export default function App(){
  function startRoutine(id){
    if(id!=="Natural"&&!data.sessions[id]){
      const live=data.sessions.Natural;
-     if(live?.planned?.sources?.some(s=>s.id===id))return openLinked(live.slot);
+     if(live?.planned?.sources?.some(s=>s.id===id))return openWeekly(live.slot);
      const slot=nextSheet(data,id);
      if(slot>=0){
        if(live){alert("Finalize ou cancele o treino semanal em andamento primeiro.");return}
-       return openLinked(slot)
+       return openWeekly(slot)
      }
    }
    update(d=>{ensureRoutine(d,id).focus=true});
@@ -149,13 +149,13 @@ export default function App(){
  <p className="hint">Você também pode importar depois em Histórico. Confira suas medidas e treinos antes de remover qualquer cópia.</p></section></main>;
  return <><header className="top"><div className="brand"><img src="/d1.svg?v=mark" width="44" height="44" alt=""/><strong>NATURAL <em>SHAPE</em></strong></div><time>{new Intl.DateTimeFormat('pt-BR',{weekday:'short',day:'numeric',month:'short'}).format(clock).replaceAll('.','')}</time></header><main>
  {page==='dashboard'&&<Evolution data={data} allSets={allSets} navigate={id=>{if(id==='routines')setTab('plan');setPage(id);window.scrollTo(0,0)}}/>}
- {page==='routines'&&<MyWorkouts {...{data,available,tab,setTab,update}} draft={routineDraft} setDraft={setRoutineDraft} start={startRoutine} save={saveRoutine} remove={removeRoutine}>
+ {page==='routines'&&<MyWorkouts startWeekly={openWeekly} {...{data,available,tab,setTab,update}} draft={routineDraft} setDraft={setRoutineDraft} start={startRoutine} save={saveRoutine} remove={removeRoutine}>
  <div className="mw-tabs plan-mode">
  {["Automático","Usar minhas fichas"].map((label,i)=><button key={label} disabled={!!data.sessions.Natural}
  className={!!data.sheetPlan?.active===!!i?"primary":"outline"} aria-pressed={!!data.sheetPlan?.active===!!i}
  onClick={()=>update(d=>{d.sheetPlan??=emptyPlan();d.sheetPlan.active=!!i})}>{label}</button>)}
  </div>
- {data.sheetPlan?.active?<SheetPlanner {...{data,update,setTab}} open={openLinked} cancel={()=>discardSession("Natural")}/>:<Planner cancel={()=>discardSession("Natural")} data={data} update={update} open={()=>startRoutine("Natural")}/>}
+ {data.sheetPlan?.active?<SheetPlanner {...{data,update,setTab}} open={openWeekly} cancel={()=>discardSession("Natural")}/>:<Planner cancel={()=>discardSession("Natural")} data={data} update={update} open={()=>startRoutine("Natural")}/>}
  </MyWorkouts>}
  {page==='train'&&(day!=='Natural'||data.sessions.Natural)&&<Workout startRoutine={startRoutine} cancel={()=>discardSession(day)} {...{data,day,setDay,active,available,sess,sessionExercises,editSet,startSet,finish,setRunning,openQuickAdd,setQuickAdd,update}} plan={()=>{setTab('plan');setPage('routines');window.scrollTo(0,0)}}/>}
  {page==='avatar'&&<><h1>Meu avatar</h1><Shape data={data} update={update}/></>}

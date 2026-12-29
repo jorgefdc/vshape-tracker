@@ -1,4 +1,4 @@
-import { days, initial, program, routine } from "./natural.js";
+import { days, fresh, initial, program, routine } from "./natural.js";
 
 export function emptyPlan() {
   return {
@@ -138,11 +138,44 @@ export function nextSheet(data, id) {
   );
 }
 
-export function startLinked(data, slot) {
-  if (data.sessions.Natural || !data.sheetPlan?.active) return;
-  const { future, week } = sheetSchedule(data);
+function visiblePlan(data) {
+  return (
+    activePlan(data) ??
+    activePlan({ ...data, natural: { p: initial, week: fresh(initial) } })
+  );
+}
+
+export function weeklySheets(data) {
+  const { future, week } = visiblePlan(data);
+  const live = data.sessions.Natural;
+  return future.flatMap((day, slot) => {
+    if (!day) return [];
+    const current = live?.slot === slot;
+    const done = !!week[slot]?.rows;
+    const sheet = routine(current ? live.planned : day);
+    if (current) sheet.ex = live.ex;
+    return [
+      {
+        slot,
+        sheet,
+        current,
+        done,
+        sources: day.sources || [],
+        label:
+          days[slot] +
+          " · " +
+          (done ? "Concluído" : current ? "Em andamento" : "Programado"),
+      },
+    ];
+  });
+}
+
+export function startWeekly(data, slot) {
+  if (data.sessions.Natural) return;
+  const { future, week, p } = visiblePlan(data);
   const planned = future[slot];
   if (!planned || week[slot] !== true) return;
+  if (!data.sheetPlan?.active && !data.natural) data.natural = { p, week };
   data.sessions.Natural = {
     started: new Date().toISOString(),
     sets: {},

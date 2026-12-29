@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import {
   assignSheet,
   activePlan,
+  weeklySheets,
   nextSheet,
-  startLinked,
+  startWeekly,
   completedSheet,
 } from "./sheetPlan.js";
 import { planQuality } from "./quality.js";
@@ -28,7 +29,7 @@ test("mesma ficha em dias distintos e troca de plano", () => {
   d.natural = { p: initial, week: fresh(initial) };
   const auto = structuredClone(d.natural);
   assignSheet(d, 4, "custom_0");
-  startLinked(d, 0);
+  startWeekly(d, 0);
   assert.deepEqual(d.sessions.Natural.ex, d.customRoutines.custom_0.ex);
   d.sheetPlan.week[0] = d.sessions.Natural.planned;
   delete d.sessions.Natural;
@@ -39,7 +40,7 @@ test("mesma ficha em dias distintos e troca de plano", () => {
 });
 test("4 para 3 preserva séries feitas, edição e cancelamento", () => {
   const d = setup();
-  startLinked(d, 0);
+  startWeekly(d, 0);
   d.sessions.Natural.sets["0-0"] = { done: true };
   d.sheetPlan.week[0] = completedSheet(d.sessions.Natural);
   delete d.sessions.Natural;
@@ -51,7 +52,7 @@ test("4 para 3 preserva séries feitas, edição e cancelamento", () => {
     planQuality(orig, future).groups.find((g) => g.name === "Grupo 0").sets,
     1,
   );
-  startLinked(d, 3);
+  startWeekly(d, 3);
   d.customRoutines.custom_3.ex[0][3] = 6;
   d.customRoutines.custom_0.ex[0][3] = 8;
   assert.deepEqual(activePlan(d).future, future);
@@ -70,4 +71,29 @@ test("dia extra recebe a ficha inteira e nenhum dia deixa fichas pendentes", () 
   assert.deepEqual(activePlan(d).future[6].items, d.customRoutines.custom_1.ex);
   d.sheetPlan.week.fill(null);
   assert.equal(activePlan(d).pending.length, 4);
+});
+
+test("fichas automáticas seguem a agenda e iniciam no dia escolhido", () => {
+  const d = { sessions: {}, customRoutines: {} };
+  const suggested = weeklySheets(d);
+  assert.ok(suggested.length > 1);
+  assert.equal(d.natural, undefined);
+  const card = suggested[1];
+  startWeekly(d, card.slot);
+  assert.deepEqual(d.sessions.Natural.ex, card.sheet.ex);
+  assert.equal(weeklySheets(d)[1].current, true);
+  d.natural.week[card.slot] = d.sessions.Natural.planned;
+  delete d.sessions.Natural;
+  assert.equal(weeklySheets(d)[1].done, true);
+  startWeekly(d, card.slot);
+  assert.equal(d.sessions.Natural, undefined);
+  assert.deepEqual(d.customRoutines, {});
+});
+test("uma ficha combinada acompanha a disponibilidade sem criar cópias", () => {
+  const d = setup();
+  d.sheetPlan.week[4] = null;
+  assert.equal(weeklySheets(d).filter((d) => d.sources.length > 1).length, 1);
+  d.sheetPlan.week[6] = true;
+  assert.equal(weeklySheets(d).filter((d) => d.sources.length > 1).length, 0);
+  assert.equal(weeklySheets(d).at(-1).slot, 6);
 });
