@@ -16,7 +16,8 @@ import {
   Play,
   SkipForward,
 } from "lucide-react";
-import { program, days, routine } from "./natural";
+import { activePlan, nextSheet } from "./sheetPlan";
+import { days, routine } from "./natural";
 const duration = (s) =>
   Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 export default function Workout({
@@ -30,6 +31,7 @@ export default function Workout({
   editSet,
   startSet,
   finish,
+  startRoutine,
   cancel,
   setRunning,
   openQuickAdd,
@@ -42,9 +44,9 @@ export default function Workout({
   const done = Object.values(sess.sets).filter((v) => v.done).length;
   const total = list.reduce((s, e) => s + Number(e[3]), 0);
   const percent = Math.round((100 * done) / total) || 0;
-  const natural = data.natural,
+  const natural = activePlan(data),
     live = data.sessions.Natural;
-  const future = natural ? program(natural.p, natural.week).future : [];
+  const future = natural?.future || [];
   const next = future.findIndex((d, i) => d && natural.week[i] === true);
   const focused = !!sess.focus;
   const current = Math.max(0, Math.min(sess.position || 0, list.length - 1));
@@ -92,10 +94,14 @@ export default function Workout({
       ? days[next] + " · " + future[next].title
       : null;
   const cancelButton = data.sessions[day] && (
-    <CancelWorkout name={active.name} session={sess} onDiscard={() => {
-      setFold({});
-      cancel();
-    }} />
+    <CancelWorkout
+      name={active.name}
+      session={sess}
+      onDiscard={() => {
+        setFold({});
+        cancel();
+      }}
+    />
   );
   const rest = (s) => setRunning({ day, until: Date.now() + s * 1000 });
   return (
@@ -225,9 +231,18 @@ export default function Workout({
               </span>
             </div>
           </section>
-          <button className="primary full ft-start" onClick={() => focus(true)}>
+          <button
+            className="primary full ft-start"
+            onClick={() =>
+              data.sessions[day] ? focus(true) : startRoutine(day)
+            }
+          >
             <Play size={17} />
-            {data.sessions[day] ? "Retomar treino" : "Iniciar treino"}
+            {data.sessions[day]
+              ? "Retomar treino"
+              : nextSheet(data, day) >= 0
+                ? "Iniciar treino do plano"
+                : "Iniciar treino"}
           </button>
           {cancelButton}
         </>
@@ -483,7 +498,10 @@ export function Rest({ running, clock, setRunning }) {
       <strong>{duration(seconds)}</strong>
       <button
         onClick={() =>
-          setRunning({ ...running, until: Math.max(Date.now(), running.until) + 15000 })
+          setRunning({
+            ...running,
+            until: Math.max(Date.now(), running.until) + 15000,
+          })
         }
       >
         +15 s

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { program } from "./natural";
+import { activePlan } from "./sheetPlan";
 import { planQuality, execution } from "./quality";
 import "./quality.css";
 
@@ -17,7 +17,7 @@ function Grade({ label, value }) {
   );
 }
 
-export function WeekGrade({ orig, future, week, p }) {
+export function WeekGrade({ orig, future, week, p, pending = [] }) {
   const result = planQuality(orig, future, p.priority);
   if (!result)
     return <p>Escolha dias disponíveis e exercícios para calcular a nota.</p>;
@@ -28,8 +28,12 @@ export function WeekGrade({ orig, future, week, p }) {
     <section className="grade-panel">
       <Grade label="Qualidade do plano" value={value} />
       <p className="hint">
-        {done < total ? "Projeção da semana" : "Semana concluída"} · {done} de{" "}
-        {total} treinos feitos
+        {pending.length
+          ? "Há fichas sem dia"
+          : done < total
+            ? "Projeção da semana"
+            : "Semana concluída"}{" "}
+        · {done} de {total} treinos feitos
       </p>
       {[
         ["Volume por grupo", volume],
@@ -81,13 +85,23 @@ export function WeekGrade({ orig, future, week, p }) {
 
 export function Quality({ data, history, navigate }) {
   const [filter, setFilter] = useState("");
-  const ids = [...new Set(history.map((h) => h.day).filter(Boolean))];
+  const sheetId = (h) =>
+    h.planned?.sources?.length === 1 ? h.planned.sources[0].id : h.day;
+  const ids = [...new Set(history.map(sheetId).filter(Boolean))];
+  if (!ids.includes("Natural") && history.some((h) => h.planned))
+    ids.unshift("Natural");
   const key = ids.includes(filter) ? filter : "";
   const result = execution(
-    history.filter((h) => !key || h.day === key),
+    history.filter(
+      (h) =>
+        !key ||
+        (key === "Natural"
+          ? !!h.planned || h.day === "Natural"
+          : sheetId(h) === key),
+    ),
     data.customRoutines,
   );
-  const natural = data.natural;
+  const natural = activePlan(data);
   return (
     <>
       <section className="card">
@@ -103,7 +117,7 @@ export function Quality({ data, history, navigate }) {
               <option key={id} value={id}>
                 {id === "Natural"
                   ? "Plano semanal"
-                  : history.find((h) => h.day === id)?.routineName ||
+                  : history.find((h) => sheetId(h) === id)?.routineName ||
                     data.customRoutines[id]?.name ||
                     "Treino " + id}
               </option>
@@ -156,7 +170,7 @@ export function Quality({ data, history, navigate }) {
           de histórico.
         </p>
         {natural ? (
-          <WeekGrade {...program(natural.p, natural.week)} {...natural} />
+          <WeekGrade {...natural} />
         ) : (
           <p>Crie um plano semanal para avaliar a distribuição dos treinos.</p>
         )}

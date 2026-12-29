@@ -1,3 +1,5 @@
+import {completedSheet,nextSheet,startLinked,emptyPlan,activePlan} from "./sheetPlan";
+import SheetPlanner from "./SheetPlanner";
 import PwaUpdates from "./PwaUpdates";
 import AndroidUpdates,{useAndroidUpdates} from "./AndroidUpdates";
 import MyWorkouts from "./MyWorkouts";
@@ -32,7 +34,17 @@ export default function App(){
   }
   window.scrollTo(0,0);
  }
- function finish(){if(!Object.values(sess.sets).some(v=>v.done)){alert('Marque uma série concluída.');return}if(!confirm('Finalizar treino?'))return;update(d=>{d.history.unshift({...d.sessions[day],ex:structuredClone(sessionExercises),day,date:iso(),routineName:active.name,exerciseNames:(d.sessions[day].ex||active.ex).map(e=>e[0])});if(d.sessions[day].planned)d.natural.week[d.sessions[day].slot]=record(d.sessions[day]);delete d.sessions[day]});setRunning(null);if(day==='Natural')setDay('A');setPage('history');window.scrollTo(0,0)}
+ function finish(){if(!Object.values(sess.sets).some(v=>v.done)){alert('Marque uma série concluída.');return}const linkedSlot=day!=="Natural"&&!data.sessions.Natural?nextSheet(data,day):-1;
+ const candidate=linkedSlot>=0?activePlan(data).future[linkedSlot]:null;
+ const linkedDay=candidate?.sources.length===1?candidate:null;
+ if(!confirm(linkedDay?'Finalizar treino e registrar na agenda semanal?':'Finalizar treino?'))return;update(d=>{d.history.unshift({...d.sessions[day],ex:structuredClone(sessionExercises),day,date:iso(),routineName:active.name,exerciseNames:(d.sessions[day].ex||active.ex).map(e=>e[0])});const session=d.sessions[day];
+ if(session.planned?.sources)d.sheetPlan.week[session.slot]=completedSheet(session);
+ else if(session.planned)d.natural.week[session.slot]=record(session);
+ else if(linkedDay){
+  d.sheetPlan.week[linkedSlot]=completedSheet({...session,ex:sessionExercises,planned:linkedDay});
+  d.history[0].planned=linkedDay;d.history[0].slot=linkedSlot;
+ }
+ delete d.sessions[day]});setRunning(null);if(day==='Natural')setDay('A');setPage('history');window.scrollTo(0,0)}
  const history=data.history||[];
  // Alterações rápidas são registradas na sessão. Só as permanentes também mudam o modelo do treino.
  function ensureRoutine(d,id){return d.sessions[id]??={started:iso(),sets:{},notes:{}}}
@@ -90,12 +102,26 @@ export default function App(){
   });
   setRoutineDraft(null);setTab('mine');setDay(id);window.scrollTo(0,0)
  }
+ function openLinked(slot){
+   update(d=>{if(!d.sessions.Natural)startLinked(d,slot);if(d.sessions.Natural)d.sessions.Natural.focus=true});
+   setDay("Natural");setQuickAdd(null);setRunning(null);setPage("train");window.scrollTo(0,0)
+ }
  function removeRoutine(id){
+   if(data.sheetPlan?.links.includes(id)){alert("Retire a ficha dos dias do plano semanal antes de excluir ou restaurar. Se já treinou, inicie uma nova semana primeiro.");return}
    if(data.sessions[id])return;
    if(!confirm((routines[id]?'Restaurar o modelo original?':'Excluir esta ficha?')+' O histórico será mantido.'))return;
    update(d=>{delete d.customRoutines[id]});if(day===id)setDay('A')
  }
  function startRoutine(id){
+   if(id!=="Natural"&&!data.sessions[id]){
+     const live=data.sessions.Natural;
+     if(live?.planned?.sources?.some(s=>s.id===id))return openLinked(live.slot);
+     const slot=nextSheet(data,id);
+     if(slot>=0){
+       if(live){alert("Finalize ou cancele o treino semanal em andamento primeiro.");return}
+       return openLinked(slot)
+     }
+   }
    update(d=>{ensureRoutine(d,id).focus=true});
    setDay(id);setQuickAdd(null);setPage('train');window.scrollTo(0,0)
  }
@@ -123,10 +149,15 @@ export default function App(){
  <p className="hint">Você também pode importar depois em Histórico. Confira suas medidas e treinos antes de remover qualquer cópia.</p></section></main>;
  return <><header className="top"><div className="brand"><img src="/d1.svg?v=mark" width="44" height="44" alt=""/><strong>NATURAL <em>SHAPE</em></strong></div><time>{new Intl.DateTimeFormat('pt-BR',{weekday:'short',day:'numeric',month:'short'}).format(clock).replaceAll('.','')}</time></header><main>
  {page==='dashboard'&&<Evolution data={data} allSets={allSets} navigate={id=>{if(id==='routines')setTab('plan');setPage(id);window.scrollTo(0,0)}}/>}
- {page==='routines'&&<MyWorkouts {...{data,available,tab,setTab}} draft={routineDraft} setDraft={setRoutineDraft} start={startRoutine} save={saveRoutine} remove={removeRoutine}>
- <Planner cancel={()=>discardSession("Natural")} data={data} update={update} open={()=>startRoutine("Natural")}/>
+ {page==='routines'&&<MyWorkouts {...{data,available,tab,setTab,update}} draft={routineDraft} setDraft={setRoutineDraft} start={startRoutine} save={saveRoutine} remove={removeRoutine}>
+ <div className="mw-tabs plan-mode">
+ {["Automático","Usar minhas fichas"].map((label,i)=><button key={label} disabled={!!data.sessions.Natural}
+ className={!!data.sheetPlan?.active===!!i?"primary":"outline"} aria-pressed={!!data.sheetPlan?.active===!!i}
+ onClick={()=>update(d=>{d.sheetPlan??=emptyPlan();d.sheetPlan.active=!!i})}>{label}</button>)}
+ </div>
+ {data.sheetPlan?.active?<SheetPlanner {...{data,update,setTab}} open={openLinked} cancel={()=>discardSession("Natural")}/>:<Planner cancel={()=>discardSession("Natural")} data={data} update={update} open={()=>startRoutine("Natural")}/>}
  </MyWorkouts>}
- {page==='train'&&(day!=='Natural'||data.sessions.Natural)&&<Workout cancel={()=>discardSession(day)} {...{data,day,setDay,active,available,sess,sessionExercises,editSet,startSet,finish,setRunning,openQuickAdd,setQuickAdd,update}} plan={()=>{setTab('plan');setPage('routines');window.scrollTo(0,0)}}/>}
+ {page==='train'&&(day!=='Natural'||data.sessions.Natural)&&<Workout startRoutine={startRoutine} cancel={()=>discardSession(day)} {...{data,day,setDay,active,available,sess,sessionExercises,editSet,startSet,finish,setRunning,openQuickAdd,setQuickAdd,update}} plan={()=>{setTab('plan');setPage('routines');window.scrollTo(0,0)}}/>}
  {page==='avatar'&&<><h1>Meu avatar</h1><Shape data={data} update={update}/></>}
  {page==='catalog'&&<><h1>Biblioteca de exercícios</h1><p>Encontre exercícios de academia por músculo, nível técnico e equipamento. Os tempos são estimativas, não regras fixas.</p><ExerciseLibrary onChoose={item=>{setPage('train');setQuickAdd({type:'exercise',name:item.name,group:item.group,series:'2',reps:'8–12',rest:'90'});setShowCatalogPicker(false)}}/></>}
  {page==='history'&&<><h1>Histórico</h1>{history.map((h,i)=><details className="card" key={i}><summary>Treino {h.planned?.title||h.routineName||h.day} · {date(h.date)} · {allSets(h).length} séries</summary>{allSets(h).map((e,j)=><div className="line" key={j}><span>{e.exercise}</span><b>{e.kg} kg × {e.reps}</b></div>)}</details>)}{!history.length&&<p>Finalize um treino para registrar seu histórico.</p>}</>}

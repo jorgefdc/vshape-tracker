@@ -4,11 +4,16 @@ import { choices } from "./choices.js";
 const sum = (values) => values.reduce((a, b) => a + b, 0);
 const score = (value) => Math.round(100 * value) / 10;
 
-function totals(sessions) {
-  const rows = names.map(() => ({ sets: 0, days: [] }));
+function totals(sessions, labels) {
+  const rows = labels.map(() => ({ sets: 0, days: [] }));
   sessions.forEach((session, day) => {
     for (const [index, count] of session?.rows || []) {
-      const row = rows[ex[index]?.[1]];
+      const row =
+        rows[
+          session.items
+            ? labels.indexOf(groupName(session.items[index]))
+            : ex[index]?.[1]
+        ];
       if (!row || !(count > 0)) continue;
       row.sets += Number(count);
       if (!row.days.includes(day)) row.days.push(day);
@@ -19,14 +24,25 @@ function totals(sessions) {
 
 // Compare each muscle with its own baseline. Extra volume cannot pay off
 // a deficit in another group. Weights are product heuristics.
+function groupName(item) {
+  const label = item?.[1]?.trim() || "Geral";
+  const same = names.find((name) => name.toLowerCase() === label.toLowerCase());
+  return same || label;
+}
 export function planQuality(orig, future, priority = []) {
-  const baseline = totals(orig),
-    schedule = totals(future);
+  const labels = [
+    ...new Set([
+      ...names,
+      ...orig.flatMap((d) => (d.items || []).map(groupName)),
+    ]),
+  ];
+  const baseline = totals(orig, labels),
+    schedule = totals(future, labels);
   const groups = baseline
     .map((goal, i) => {
       const { sets, days } = schedule[i];
       return {
-        name: names[i],
+        name: labels[i],
         weight: priority.includes(i) ? 2 : 1,
         sets,
         goal: goal.sets,

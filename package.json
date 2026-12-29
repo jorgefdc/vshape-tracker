@@ -7,7 +7,7 @@
     "dev": "vite --host 0.0.0.0",
     "build": "vite build && node pwa.mjs && node android/ui.mjs",
     "preview": "vite preview",
-    "test": "node --test src/avatar/skeleton.test.js src/natural.test.js src/trends.test.js src/avatarProfile.test.js src/backup.test.js src/quality.test.js",
+    "test": "node --test src/avatar/skeleton.test.js src/natural.test.js src/trends.test.js src/avatarProfile.test.js src/backup.test.js src/quality.test.js src/sheetPlan.test.js",
     "release:ui": "npm test && vite build && node pwa.mjs && node android/ui.mjs --sign"
   },
   "dependencies": {

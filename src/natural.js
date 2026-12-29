@@ -240,6 +240,7 @@ export function program(p, week) {
   };
 }
 export function routine(d) {
+  if(d.items)return {name:d.title,focus:d.eff,ex:structuredClone(d.items)};
   return {
     name: d.title,
     focus: d.eff + " • Hipertrofia natural",

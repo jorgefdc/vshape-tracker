@@ -98,3 +98,28 @@
   white-space: normal;
   line-height: 1.05;
 }
+.mw .sheet-link {
+  margin: 14px 0;
+}
+.mw .sheet-link select,
+.mw .sheet-days select {
+  width: 100%;
+  min-width: 0;
+  margin-top: 5px;
+  text-align: left;
+  font-size: 15px;
+  text-overflow: ellipsis;
+}
+.mw .sheet-days label {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 80px minmax(0, 1fr);
+  gap: 4px;
+}
+.mw .sheet-plan .pair b {
+  text-align: right;
+  flex-shrink: 0;
+}
+.mw .plan-mode {
+  grid-template-columns: 1fr 1fr;
+}

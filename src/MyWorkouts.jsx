@@ -1,3 +1,5 @@
+import { SheetLink } from "./SheetPlanner";
+import { nextSheet } from "./sheetPlan";
 import React, { useState } from "react";
 import {
   ArrowUp,
@@ -115,6 +117,7 @@ function Exercise({ item, index, count, change, move, remove }) {
 export default function MyWorkouts({
   data,
   available,
+  update,
   tab,
   setTab,
   draft,
@@ -139,7 +142,10 @@ export default function MyWorkouts({
     fn(ex);
     setDraft({ ...draft, ex });
   }
-  const active = draft?.id && data.sessions[draft.id];
+  const active =
+    draft?.id &&
+    (data.sessions[draft.id] ||
+      data.sessions.Natural?.planned?.sources?.some((s) => s.id === draft.id));
   if (draft)
     return (
       <form
@@ -298,7 +304,13 @@ export default function MyWorkouts({
           )}
           {ids.map((id) => {
             const r = available[id],
-              session = data.sessions[id];
+              session =
+                data.sessions[id] ||
+                (data.sessions.Natural?.planned?.sources?.some(
+                  (s) => s.id === id,
+                )
+                  ? data.sessions.Natural
+                  : null);
             return (
               <section className="card mw-card" key={id}>
                 <small>
@@ -330,10 +342,17 @@ export default function MyWorkouts({
                     </div>
                   ))}
                 </details>
+                {tab === "mine" && (
+                  <SheetLink {...{ data, id, update, setTab }} />
+                )}
                 <div className="mw-actions">
                   <button className="primary" onClick={() => start(id)}>
                     <Play size={15} />
-                    {session ? "Retomar" : "Iniciar"}
+                    {session
+                      ? "Retomar"
+                      : nextSheet(data, id) >= 0
+                        ? "Iniciar plano"
+                        : "Iniciar"}
                   </button>
                   <button className="outline" onClick={() => open(id)}>
                     <Pencil size={15} /> Editar

@@ -36,6 +36,34 @@ export function parseBackup(json) {
     (!data.sessions.Natural.planned || !Array.isArray(data.sessions.Natural.ex))
   )
     throw Error();
+  if (data.sheetPlan != null) {
+    const { active, links, week } = data.sheetPlan;
+    const seven = (a) => Array.isArray(a) && a.length === 7;
+    const valid = (id) =>
+      typeof id === "string" && data.customRoutines?.[id]?.ex?.length;
+    if (
+      typeof active !== "boolean" ||
+      !seven(links) ||
+      !seven(week) ||
+      !links.every((id) => id === null || valid(id)) ||
+      !week.every(
+        (d) =>
+          d === null ||
+          d === true ||
+          (Array.isArray(d?.items) &&
+            Array.isArray(d.rows) &&
+            Array.isArray(d.sources) &&
+            d.sources.length &&
+            d.sources.every(
+              (s) =>
+                valid(s?.id) &&
+                links[s.slot] === s.id &&
+                Array.isArray(s.items),
+            )),
+      )
+    )
+      throw Error();
+  }
   const settings = {};
   for (const name of prefs) {
     const value = nsPreferences[name];
