@@ -23,6 +23,15 @@ export default function App(){
  const available={...routines,...(data.customRoutines||{})};useEffect(()=>{if(day==="Natural"&&!data.sessions.Natural)setDay("A")},[day,data.sessions]);const active=day==='Natural'&&data.sessions.Natural?{name:data.sessions.Natural.planned.title,focus:data.sessions.Natural.planned.eff,ex:data.sessions.Natural.ex}:data.sessions[day]?.routineName?{...available[day],name:data.sessions[day].routineName,focus:data.sessions[day].savedFocus}:available[day]||routines.A;const sess=data.sessions[day]||{started:iso(),sets:{},notes:{}};const sessionExercises=sess.ex||active.ex;
  function editSet(key,patch){update(d=>{d.sessions[day]||={started:iso(),sets:{},notes:{}};d.sessions[day].sets[key]={...d.sessions[day].sets[key],...patch}})}
  function startSet(key){const now=Date.now(),i=Number(key.split('-')[0]);const prev=Object.entries(sess.sets).filter(([k,v])=>k!==key&&Number(k.split('-')[0])===i&&v.done&&v.completedAt).sort((a,b)=>new Date(b[1].completedAt)-new Date(a[1].completedAt))[0];const seconds=prev?Math.round((now-new Date(prev[1].completedAt).getTime())/1000):null;editSet(key,{startedAt:iso(),restMeasured:seconds!==null&&seconds>=0&&seconds<3600?seconds:null})}
+ function discardSession(id){
+  update(d=>{delete d.sessions[id]});
+  setRunning(timer=>timer?.day===id?null:timer);
+  if(id==='Natural'){
+   if(day===id)setDay('A');
+   setTab('plan');setPage('routines');
+  }
+  window.scrollTo(0,0);
+ }
  function finish(){if(!Object.values(sess.sets).some(v=>v.done)){alert('Marque uma série concluída.');return}if(!confirm('Finalizar treino?'))return;update(d=>{d.history.unshift({...d.sessions[day],day,date:iso(),routineName:active.name,exerciseNames:(d.sessions[day].ex||active.ex).map(e=>e[0])});if(d.sessions[day].planned)d.natural.week[d.sessions[day].slot]=record(d.sessions[day]);delete d.sessions[day]});setRunning(null);if(day==='Natural')setDay('A');setPage('history');window.scrollTo(0,0)}
  const history=data.history||[];
  // Alterações rápidas são registradas na sessão. Só as permanentes também mudam o modelo do treino.
@@ -115,9 +124,9 @@ export default function App(){
  return <><header className="top"><div className="brand"><img src="/d1.svg?v=mark" width="44" height="44" alt=""/><strong>NATURAL <em>SHAPE</em></strong></div><time>{new Intl.DateTimeFormat('pt-BR',{weekday:'short',day:'numeric',month:'short'}).format(clock).replaceAll('.','')}</time></header><main>
  {page==='dashboard'&&<Evolution data={data} allSets={allSets} navigate={id=>{setPage(id);window.scrollTo(0,0)}}/>}
  {page==='routines'&&<MyWorkouts {...{data,available,tab,setTab}} draft={routineDraft} setDraft={setRoutineDraft} start={startRoutine} save={saveRoutine} remove={removeRoutine}>
- <Planner data={data} update={update} open={()=>startRoutine("Natural")}/>
+ <Planner cancel={()=>discardSession("Natural")} data={data} update={update} open={()=>startRoutine("Natural")}/>
  </MyWorkouts>}
- {page==='train'&&(day!=='Natural'||data.sessions.Natural)&&<Workout {...{data,day,setDay,active,available,sess,sessionExercises,editSet,startSet,finish,setRunning,openQuickAdd,setQuickAdd,update}} plan={()=>{setTab('plan');setPage('routines');window.scrollTo(0,0)}}/>}
+ {page==='train'&&(day!=='Natural'||data.sessions.Natural)&&<Workout cancel={()=>discardSession(day)} {...{data,day,setDay,active,available,sess,sessionExercises,editSet,startSet,finish,setRunning,openQuickAdd,setQuickAdd,update}} plan={()=>{setTab('plan');setPage('routines');window.scrollTo(0,0)}}/>}
  {page==='avatar'&&<><h1>Meu avatar</h1><Shape data={data} update={update}/></>}
  {page==='catalog'&&<><h1>Biblioteca de exercícios</h1><p>Encontre exercícios de academia por músculo, nível técnico e equipamento. Os tempos são estimativas, não regras fixas.</p><ExerciseLibrary onChoose={item=>{setPage('train');setQuickAdd({type:'exercise',name:item.name,group:item.group,series:'2',reps:'8–12',rest:'90'});setShowCatalogPicker(false)}}/></>}
  {page==='history'&&<><h1>Histórico</h1>{history.map((h,i)=><details className="card" key={i}><summary>Treino {h.planned?.title||h.routineName||h.day} · {date(h.date)} · {allSets(h).length} séries</summary>{allSets(h).map((e,j)=><div className="line" key={j}><span>{e.exercise}</span><b>{e.kg} kg × {e.reps}</b></div>)}</details>)}{!history.length&&<p>Finalize um treino para registrar seu histórico.</p>}</>}

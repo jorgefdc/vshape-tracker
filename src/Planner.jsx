@@ -1,3 +1,4 @@
+import CancelWorkout from "./CancelWorkout";
 import React, { useState } from "react";
 import { program, days, initial, fresh, names, ex, routine } from "./natural";
 import Guide from "./Guide";
@@ -9,7 +10,7 @@ const fields = {
   goal: ["Objetivo", "Recomposição corporal", "Bulking", "Cutting"],
   eff: ["Intensidade", "Leve · 3–4 RIR", "Moderado · 2 RIR", "Alto · 1–2 RIR"],
 };
-export default function Planner({ data, update, open }) {
+export default function Planner({ data, update, open, cancel }) {
   const p = data.natural?.p || initial,
     week = data.natural?.week || fresh(p);
   const [form, set] = useState(p);
@@ -72,19 +73,7 @@ export default function Planner({ data, update, open }) {
           <button className="primary" onClick={open}>
             Retomar {current.planned.title}
           </button>
-          <button
-            className="outline"
-            onClick={() => {
-              if (
-                confirm("Descartar a sessão em andamento e liberar a agenda?")
-              )
-                update((d) => {
-                  delete d.sessions.Natural;
-                });
-            }}
-          >
-            Descartar sessão
-          </button>
+          <CancelWorkout name={current.planned.title} session={current} onDiscard={cancel} />
           <p>Finalize ou descarte a sessão para alterar a semana.</p>
         </>
       )}

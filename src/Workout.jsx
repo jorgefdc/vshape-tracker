@@ -1,3 +1,4 @@
+import CancelWorkout from "./CancelWorkout";
 import TrainingTools from "./TrainingTools";
 import { groups } from "./choices";
 import React, { useState } from "react";
@@ -29,6 +30,7 @@ export default function Workout({
   editSet,
   startSet,
   finish,
+  cancel,
   setRunning,
   openQuickAdd,
   setQuickAdd,
@@ -89,7 +91,13 @@ export default function Workout({
     : next >= 0
       ? days[next] + " · " + future[next].title
       : null;
-  const rest = (s) => setRunning({ until: Date.now() + s * 1000 });
+  const cancelButton = data.sessions[day] && (
+    <CancelWorkout name={active.name} session={sess} onDiscard={() => {
+      setFold({});
+      cancel();
+    }} />
+  );
+  const rest = (s) => setRunning({ day, until: Date.now() + s * 1000 });
   return (
     <>
       {focused ? (
@@ -221,6 +229,7 @@ export default function Workout({
             <Play size={17} />
             {data.sessions[day] ? "Retomar treino" : "Iniciar treino"}
           </button>
+          {cancelButton}
         </>
       )}
       <div className="ns-actions">
@@ -462,6 +471,7 @@ export default function Workout({
           {focused ? "" : day.startsWith("custom_") ? active.name : day}
         </button>
       )}
+      {focused && cancelButton}
     </>
   );
 }
@@ -473,7 +483,7 @@ export function Rest({ running, clock, setRunning }) {
       <strong>{duration(seconds)}</strong>
       <button
         onClick={() =>
-          setRunning({ until: Math.max(Date.now(), running.until) + 15000 })
+          setRunning({ ...running, until: Math.max(Date.now(), running.until) + 15000 })
         }
       >
         +15 s

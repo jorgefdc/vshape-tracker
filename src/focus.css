@@ -135,3 +135,32 @@ body:has(.ft-head) .timer {
   max-width: 540px;
   box-shadow: 0 -8px 14px #0004;
 }
+
+button.cancel-workout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin: 6px auto;
+  padding: 12px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: #efa696;
+  font-size: 14px;
+}
+.cancel-dialog {
+  width: min(390px, calc(100% - 32px));
+  margin: auto;
+  padding: 22px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: #1b1e18;
+  color: var(--milk);
+  overflow-wrap: anywhere;
+}
+.cancel-dialog::backdrop { background: #050604cc; }
+.cancel-dialog h2 { margin: 0 0 10px; }
+.cancel-dialog strong { color: var(--leaf); }
+.cancel-dialog p { line-height: 1.5; }
+.cancel-dialog .outline { color: #efa696; margin-top: 10px; }
