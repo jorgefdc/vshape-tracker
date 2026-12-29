@@ -1,4 +1,12 @@
-import { days, fresh, initial, program, routine } from "./natural.js";
+import {
+  combineItems,
+  applyEdit,
+  days,
+  fresh,
+  initial,
+  program,
+  routine,
+} from "./natural.js";
 
 export function emptyPlan() {
   return {
@@ -29,34 +37,7 @@ export function assignSheet(data, slot, id) {
 
 const volume = (rows) => rows.reduce((total, row) => total + Number(row[3]), 0);
 function makeDay(sources, minutes) {
-  let items = sources[0].items;
-  if (sources.length > 1) {
-    // Keep the saved prescriptions intact. Mix the first exercises of each
-    // sheet before adding secondary work, then allocate sets in rounds.
-    const limit = Math.max(
-      7,
-      Math.min(18, Math.floor((parseInt(minutes) - 6) / 3)),
-    );
-    const pool = [];
-    const seen = new Set();
-    for (let i = 0; i < Math.max(...sources.map((s) => s.items.length)); i++) {
-      for (const source of sources) {
-        const row = source.items[i];
-        if (!row) continue;
-        const key = row[0].trim().toLowerCase();
-        if (!seen.has(key)) {
-          pool.push(row);
-          seen.add(key);
-        }
-      }
-    }
-    const selected = pool.slice(0, Math.min(7, Math.floor(limit / 2)));
-    items = selected.map((row) => row.map((value, i) => (i === 3 ? 1 : value)));
-    for (let n = 2; n <= 4 && volume(items) < limit; n++) {
-      for (let i = 0; i < items.length && volume(items) < limit; i++)
-        if (selected[i][3] >= n) items[i][3] = n;
-    }
-  }
+  const items = combineItems(sources, minutes);
   return {
     title:
       sources.map((s) => s.title).join(" + ") +
@@ -119,7 +100,12 @@ export function sheetSchedule(data) {
     else pending.push(source);
   }
   buckets.forEach((items, i) => {
-    if (items?.length) future[i] = makeDay(items, p.time);
+    if (!items?.length) return;
+    const day = makeDay(items, p.time);
+    const key =
+      "combined:" + JSON.stringify(items.map((s) => [s.slot, s.id]).sort());
+    future[i] =
+      items.length === 1 ? day : applyEdit(day, data.weeklyEdits, key);
   });
   return { p, week, orig, future, pending };
 }
@@ -127,7 +113,7 @@ export function sheetSchedule(data) {
 export function activePlan(data) {
   if (data.sheetPlan?.active) return sheetSchedule(data);
   const n = data.natural;
-  return n ? { ...n, ...program(n.p, n.week) } : null;
+  return n ? { ...n, ...program(n.p, n.week, data.weeklyEdits) } : null;
 }
 
 export function nextSheet(data, id) {
@@ -158,6 +144,8 @@ export function weeklySheets(data) {
       {
         slot,
         sheet,
+        editKey: day.editKey,
+        edited: day.edited,
         current,
         done,
         sources: day.sources || [],
@@ -168,6 +156,18 @@ export function weeklySheets(data) {
       },
     ];
   });
+}
+
+export function saveWeekly(data, key, sheet) {
+  const { future, week, p } = visiblePlan(data);
+  const slot = future.findIndex(
+    (day, i) => day?.editKey === key && week[i] === true,
+  );
+  if (!key || slot < 0 || data.sessions.Natural?.slot === slot) return false;
+  if (!data.sheetPlan?.active && !data.natural) data.natural = { p, week };
+  data.weeklyEdits ??= {};
+  data.weeklyEdits[key] = structuredClone(sheet);
+  return true;
 }
 
 export function startWeekly(data, slot) {
@@ -187,20 +187,4 @@ export function startWeekly(data, slot) {
   };
 }
 
-export function completedSheet(session) {
-  const items = session.ex.flatMap((row, i) => {
-    const n = Object.entries(session.sets).filter(
-      ([k, v]) => k.startsWith(i + "-") && v.done,
-    ).length;
-    if (!n) return [];
-    const copy = [...row];
-    copy[3] = n;
-    return [copy];
-  });
-  return {
-    ...session.planned,
-    items,
-    rows: items.map((r, i) => [i, r[3]]),
-    tracked: true,
-  };
-}
+export { recordItems as completedSheet } from "./natural.js";

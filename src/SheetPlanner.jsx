@@ -189,7 +189,8 @@ export default function SheetPlanner({ data, update, open, cancel, setTab }) {
                             : "Programado"}
                       </small>
                       <h3>{d.title}</h3>
-                      {d.sources.length > 1 && (
+                      {d.edited && <p>Combinação personalizada · {d.eff}</p>}
+                      {!d.edited && d.sources.length > 1 && (
                         <p className="hint">
                           Combinação reduzida de até 7 exercícios e 18 séries.
                           Confira a seleção antes de iniciar.

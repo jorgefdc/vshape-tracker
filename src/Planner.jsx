@@ -15,7 +15,7 @@ export default function Planner({ data, update, open, cancel }) {
   const p = data.natural?.p || initial,
     week = data.natural?.week || fresh(p);
   const [form, set] = useState(p);
-  const { orig, future, target, actual } = program(p, week);
+  const { orig, future, target, actual } = program(p, week, data.weeklyEdits);
   const current = data.sessions.Natural;
   function store(next, profile = p) {
     update((d) => {
@@ -52,11 +52,11 @@ export default function Planner({ data, update, open, cancel }) {
     open();
   }
   function display(d) {
-    return d.rows.map(([id, n]) => (
+    return routine(d).ex.map(([name, , , n, reps, rest], id) => (
       <div className="pair" key={id}>
-        <span>{ex[id][0]}</span>
+        <span>{name}</span>
         <b>
-          {n} × {ex[id][2]}
+          {n} × {reps} · {rest}s
         </b>
       </div>
     ));
@@ -74,7 +74,11 @@ export default function Planner({ data, update, open, cancel }) {
           <button className="primary" onClick={open}>
             Retomar {current.planned.title}
           </button>
-          <CancelWorkout name={current.planned.title} session={current} onDiscard={cancel} />
+          <CancelWorkout
+            name={current.planned.title}
+            session={current}
+            onDiscard={cancel}
+          />
           <p>Finalize ou descarte a sessão para alterar a semana.</p>
         </>
       )}
@@ -174,6 +178,7 @@ export default function Planner({ data, update, open, cancel }) {
         {orig.map((d) => (
           <article key={d.id}>
             <h3>{d.title}</h3>
+            {d.edited && <small>Ficha personalizada</small>}
             {display(d)}
           </article>
         ))}
@@ -210,7 +215,7 @@ export default function Planner({ data, update, open, cancel }) {
         ))}
       </div>
       <p>Toque para mudar a disponibilidade. ● Disponível · ✓ Feito</p>
-      <WeekGrade {...{orig,future,week,p}}/>
+      <WeekGrade {...{ orig, future, week, p }} />
       <details className="agenda">
         <summary>Registrar treino feito ou reiniciar semana</summary>
         <p>
@@ -270,10 +275,14 @@ export default function Planner({ data, update, open, cancel }) {
       {!future.some(Boolean) && (
         <p>Confira a disponibilidade e as exclusões de exercícios.</p>
       )}
-      {future.some((d, i) =>
-        d?.rows.some(([a]) =>
-          future[i + 1]?.rows.some(([b]) => ex[a][1] === ex[b][1]),
-        ),
+      {future.some(
+        (d, i) =>
+          d &&
+          routine(d).ex.some(
+            ([, a]) =>
+              future[i + 1] &&
+              routine(future[i + 1]).ex.some(([, b]) => a === b),
+          ),
       ) && (
         <p>
           Há grupos repetidos em dias seguidos. Reduza séries ou troque o dia se
@@ -288,6 +297,7 @@ export default function Planner({ data, update, open, cancel }) {
                 {days[i]} · {week[i]?.rows ? "Concluído" : d.eff}
               </small>
               <h3>{d.title}</h3>
+              {d.edited && <small>Ficha personalizada</small>}
               {display(d)}
               {!week[i]?.rows ? (
                 <>

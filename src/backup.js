@@ -36,6 +36,27 @@ export function parseBackup(json) {
     (!data.sessions.Natural.planned || !Array.isArray(data.sessions.Natural.ex))
   )
     throw Error();
+  if (
+    data.weeklyEdits != null &&
+    (!object(data.weeklyEdits) ||
+      !Object.values(data.weeklyEdits).every(
+        (r) =>
+          typeof r?.name === "string" &&
+          typeof r.focus === "string" &&
+          Array.isArray(r.ex) &&
+          r.ex.length &&
+          r.ex.every(
+            (row) =>
+              Array.isArray(row) &&
+              row.slice(0, 3).every((x) => typeof x === "string") &&
+              Number.isInteger(row[3]) &&
+              row[3] > 0 &&
+              typeof row[4] === "string" &&
+              Number.isFinite(row[5]),
+          ),
+      ))
+  )
+    throw Error();
   if (data.sheetPlan != null) {
     const { active, links, week } = data.sheetPlan;
     const seven = (a) => Array.isArray(a) && a.length === 7;

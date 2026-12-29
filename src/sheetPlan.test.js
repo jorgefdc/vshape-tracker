@@ -6,11 +6,12 @@ import {
   weeklySheets,
   nextSheet,
   startWeekly,
+  saveWeekly,
   completedSheet,
 } from "./sheetPlan.js";
 import { planQuality } from "./quality.js";
 import { parseBackup } from "./backup.js";
-import { initial, fresh } from "./natural.js";
+import { initial, fresh, record } from "./natural.js";
 function setup() {
   const data = { sessions: {}, history: [], customRoutines: {} };
   for (const i of [0, 1, 3, 4]) {
@@ -96,4 +97,51 @@ test("uma ficha combinada acompanha a disponibilidade sem criar cópias", () => 
   d.sheetPlan.week[6] = true;
   assert.equal(weeklySheets(d).filter((d) => d.sources.length > 1).length, 0);
   assert.equal(weeklySheets(d).at(-1).slot, 6);
+});
+const edited = {
+  name: "Ficha alterada",
+  focus: "Técnica",
+  ex: [["Supino especial", "Peito", "Leve", 4, "6–9", 135]],
+};
+test("edição direta acompanha o treino, permanece no backup e respeita o histórico", () => {
+  const d = { sessions: {}, history: [], customRoutines: {} };
+  const key = weeklySheets(d)[0].editKey;
+  assert.ok(saveWeekly(d, key, edited));
+  assert.deepEqual(parseBackup(JSON.stringify(d)).data, d);
+  assert.deepEqual(d.customRoutines, {});
+  d.natural.week[0] = null;
+  d.natural.week[6] = true;
+  const card = weeklySheets(d).find((c) => c.editKey === key);
+  assert.deepEqual(card.sheet, edited);
+  startWeekly(d, card.slot);
+  assert.equal(saveWeekly(d, key, edited), false);
+  const live = d.sessions.Natural;
+  assert.deepEqual(live.ex, edited.ex);
+  live.sets["0-0"] = { done: true };
+  d.natural.week[card.slot] = record(live);
+  delete d.sessions.Natural;
+  assert.equal(activePlan(d).future[card.slot].items[0][3], 1);
+  assert.equal(saveWeekly(d, key, edited), false);
+  d.natural.week = fresh(initial);
+  assert.deepEqual(weeklySheets(d)[0].sheet, edited);
+});
+test("edição de sessão combinada preserva as fichas originais", () => {
+  const d = setup(),
+    before = structuredClone(d.customRoutines);
+  d.sheetPlan.week[4] = null;
+  const combined = weeklySheets(d).find((c) => c.sources.length > 1);
+  assert.ok(saveWeekly(d, combined.editKey, edited));
+  assert.deepEqual(activePlan(d).future[combined.slot].items, edited.ex);
+  assert.deepEqual(d.customRoutines, before);
+  d.sheetPlan.week[4] = true;
+  assert.ok(!weeklySheets(d).some((c) => c.sheet.name === edited.name));
+});
+test("sessão automática reduzida tem edição independente", () => {
+  const d = { sessions: {}, natural: { p: initial, week: fresh(initial) } };
+  d.natural.week[4] = null;
+  const card = weeklySheets(d).at(-1);
+  assert.ok(saveWeekly(d, card.editKey, edited));
+  assert.deepEqual(weeklySheets(d).at(-1).sheet, edited);
+  d.natural.week[4] = true;
+  assert.ok(!weeklySheets(d).some((c) => c.sheet.name === edited.name));
 });

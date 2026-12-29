@@ -1,5 +1,5 @@
 import { SheetLink } from "./SheetPlanner";
-import { nextSheet, weeklySheets } from "./sheetPlan";
+import { nextSheet, weeklySheets, saveWeekly } from "./sheetPlan";
 import React, { useState } from "react";
 import {
   ArrowUp,
@@ -176,7 +176,7 @@ export default function MyWorkouts({
             return alert(
               "Informe o nome do treino, os exercícios e as repetições.",
             );
-          save(draft.id || "custom_" + Date.now(), {
+          const sheet = {
             name: draft.name.trim(),
             focus: draft.focus.trim(),
             ex: draft.ex.map(([n, g, w, s, r, t, ...extra]) => [
@@ -188,11 +188,30 @@ export default function MyWorkouts({
               Number(t),
               ...extra,
             ]),
+          };
+          if (!draft.editKey)
+            return save(draft.id || "custom_" + Date.now(), sheet);
+          const match = weeklySheets(data).find(
+            (d) => d.editKey === draft.editKey && !d.done && !d.current,
+          );
+          if (!match)
+            return alert("A agenda mudou. Reabra a ficha para editar.");
+          update((d) => {
+            saveWeekly(d, draft.editKey, sheet);
           });
+          setDraft(null);
+          setTab("mine");
+          window.scrollTo(0, 0);
         }}
       >
         <div className="mw-actions">
-          <h1>{draft.id ? "Editar treino" : "Novo treino"}</h1>
+          <h1>
+            {draft.editKey
+              ? "Editar ficha do plano"
+              : draft.id
+                ? "Editar treino"
+                : "Novo treino"}
+          </h1>
           <button
             className="outline"
             type="button"
@@ -204,6 +223,14 @@ export default function MyWorkouts({
             Cancelar
           </button>
         </div>
+        {draft.editKey && (
+          <p>
+            Ao salvar, esta ficha será atualizada no plano semanal.{" "}
+            {draft.editKey.startsWith("combined:")
+              ? "As fichas de origem ficam intactas."
+              : "A edição vale para as próximas semanas com a mesma divisão."}
+          </p>
+        )}
         {active && (
           <p role="status">
             Você tem um treino em andamento. As alterações valem a partir do
@@ -265,7 +292,7 @@ export default function MyWorkouts({
         </button>
         <div className="mw-save">
           <button type="submit" className="primary full">
-            Salvar treino
+            {draft.editKey ? "Salvar no plano" : "Salvar treino"}
           </button>
         </div>
       </form>
@@ -288,39 +315,61 @@ export default function MyWorkouts({
             ? "Fichas do plano semanal"
             : "Fichas sugeridas pelo plano semanal"}
       </h2>
-      {generated.map(({ slot, sheet, current, done, label }) => (
-        <section key={slot} className="card mw-card weekly-sheet">
-          <small>
-            {label} · {sheet.ex.length}{" "}
-            {sheet.ex.length === 1 ? "exercício" : "exercícios"} ·{" "}
-            {sheet.ex.reduce((n, row) => n + Number(row[3]), 0)} séries
-          </small>
-          <h2>{sheet.name}</h2>
-          <p>{sheet.focus}</p>
-          <ExerciseList r={sheet} />
-          <div className="mw-actions">
-            {!done && (
+      {generated.map(
+        ({ slot, sheet, current, done, label, editKey, edited }) => (
+          <section key={slot} className="card mw-card weekly-sheet">
+            <small>
+              {label} · {sheet.ex.length}{" "}
+              {sheet.ex.length === 1 ? "exercício" : "exercícios"} ·{" "}
+              {sheet.ex.reduce((n, row) => n + Number(row[3]), 0)} séries
+            </small>
+            <h2>{sheet.name}</h2>
+            <p>{sheet.focus}</p>
+            <ExerciseList r={sheet} />
+            <div className="mw-actions">
+              {!done && (
+                <button
+                  className="primary"
+                  disabled={!!data.sessions.Natural && !current}
+                  onClick={() => startWeekly(slot)}
+                >
+                  <Play size={15} />
+                  {current ? "Retomar" : "Iniciar plano"}
+                </button>
+              )}
+              {!done && !current && editKey && (
+                <button
+                  className="outline"
+                  onClick={() => {
+                    setDraft({ ...structuredClone(sheet), editKey });
+                    window.scrollTo(0, 0);
+                  }}
+                >
+                  <Pencil size={15} />
+                  Editar
+                </button>
+              )}
+            </div>
+            {edited && !done && !current && (
               <button
-                className="primary"
-                disabled={!!data.sessions.Natural && !current}
-                onClick={() => startWeekly(slot)}
+                className="outline full"
+                onClick={() => {
+                  if (
+                    confirm(
+                      "Remover as edições desta ficha e voltar ao treino gerado pelo plano?",
+                    )
+                  )
+                    update((d) => {
+                      delete d.weeklyEdits[editKey];
+                    });
+                }}
               >
-                <Play size={15} />
-                {current ? "Retomar" : "Iniciar plano"}
+                Restaurar treino gerado
               </button>
             )}
-            {!!sheet.ex.length && (
-              <button
-                className="outline"
-                onClick={() => open(null, true, sheet)}
-              >
-                <Copy size={15} />
-                Editar cópia
-              </button>
-            )}
-          </div>
-        </section>
-      ))}
+          </section>
+        ),
+      )}
     </>
   );
   return (
