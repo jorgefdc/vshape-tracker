@@ -1,3 +1,4 @@
+import { Quality } from "./Quality";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { loadMesh, createRenderer } from "./Shape";
@@ -412,7 +413,7 @@ export default function Evolution({ data, allSets, navigate }) {
     <div className="evolution">
       <h1>Evolução</h1>
       <div className="filters ev-tabs">
-        {["Cargas", "Medidas", "Comparar"].map((t, i) => (
+        {["Cargas", "Medidas", "Comparar", "Qualidade"].map((t, i) => (
           <button
             className={i === tab ? "active" : ""}
             aria-pressed={tab === i}
@@ -442,6 +443,7 @@ export default function Evolution({ data, allSets, navigate }) {
           ))}
         </div>
       )}
+      {tab === 3 && <Quality {...{data,history,navigate}}/>}
       {tab === 0 && (
         <>
           <section className="card">

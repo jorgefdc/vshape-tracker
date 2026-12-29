@@ -1,0 +1,169 @@
+import React, { useState } from "react";
+import { program } from "./natural";
+import { planQuality, execution } from "./quality";
+import "./quality.css";
+
+function Grade({ label, value }) {
+  return (
+    <div className="grade-head">
+      <strong>{label}</strong>
+      <div className="grade-value" style={{ "--grade": value * 10 + "%" }}>
+        <span>
+          {value.toFixed(1).replace(".", ",")}
+          <small> / 10</small>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+export function WeekGrade({ orig, future, week, p }) {
+  const result = planQuality(orig, future, p.priority);
+  if (!result)
+    return <p>Escolha dias disponíveis e exercícios para calcular a nota.</p>;
+  const { value, volume, frequency, spacing, tip, groups } = result;
+  const done = week.filter((d) => d?.rows).length;
+  const total = future.filter(Boolean).length;
+  return (
+    <section className="grade-panel">
+      <Grade label="Qualidade do plano" value={value} />
+      <p className="hint">
+        {done < total ? "Projeção da semana" : "Semana concluída"} · {done} de{" "}
+        {total} treinos feitos
+      </p>
+      {[
+        ["Volume por grupo", volume],
+        ["Frequência por grupo", frequency],
+        ["Intervalos entre estímulos", spacing],
+      ].map(([label, n]) => (
+        <div className="grade-row" key={label}>
+          <div>
+            {label}
+            <b>{n === null ? "—" : Math.round(n * 100) + "%"}</b>
+          </div>
+          {n !== null && <progress aria-label={label} max="1" value={n} />}
+        </div>
+      ))}
+      <p>{tip}</p>
+      <details>
+        <summary>Como a nota é calculada</summary>
+        <p>
+          Comparamos as séries diretas feitas e previstas com o programa
+          habitual. O volume vale 6 pontos e os dias de treino por grupo valem
+          2. Prioridades têm peso duplo nesses dois critérios. Séries extras não
+          compensam outros grupos.
+        </p>
+        <p>
+          Os outros 2 pontos refletem a proporção de intervalos com pelo menos
+          um dia livre para o mesmo grupo, de segunda a domingo. Sem repetições
+          de grupo, usamos só os dois primeiros critérios e ajustamos a escala
+          para 10.
+        </p>
+        <p>
+          Treinos marcados manualmente contam como completos. A nota é uma
+          referência do app. Não mede recuperação, técnica ou ganho muscular.
+        </p>
+        {groups.map((g) => (
+          <div className="grade-line" key={g.name}>
+            <span>
+              {g.name}
+              {g.weight === 2 ? " ★" : ""}
+            </span>
+            <b>
+              {g.sets} / {g.goal} séries
+            </b>
+          </div>
+        ))}
+      </details>
+    </section>
+  );
+}
+
+export function Quality({ data, history, navigate }) {
+  const [filter, setFilter] = useState("");
+  const ids = [...new Set(history.map((h) => h.day).filter(Boolean))];
+  const key = ids.includes(filter) ? filter : "";
+  const result = execution(
+    history.filter((h) => !key || h.day === key),
+    data.customRoutines,
+  );
+  const natural = data.natural;
+  return (
+    <>
+      <section className="card">
+        <h2>Plano seguido</h2>
+        {ids.length > 0 && (
+          <select
+            aria-label="Filtrar por treino"
+            value={key}
+            onChange={(e) => setFilter(e.target.value)}
+          >
+            <option value="">Todos os treinos</option>
+            {ids.map((id) => (
+              <option key={id} value={id}>
+                {id === "Natural"
+                  ? "Plano semanal"
+                  : history.find((h) => h.day === id)?.routineName ||
+                    data.customRoutines[id]?.name ||
+                    "Treino " + id}
+              </option>
+            ))}
+          </select>
+        )}
+        {result.value === null ? (
+          <p>
+            Finalize um treino com séries registradas para ver a nota de
+            execução neste período.
+          </p>
+        ) : (
+          <>
+            <div className="grade-panel">
+              <Grade label="Execução das séries" value={result.value} />
+              <p>
+                {result.done} de {result.planned} séries concluídas em{" "}
+                {result.used} {result.used === 1 ? "treino" : "treinos"}.
+              </p>
+              <progress
+                aria-label="Séries concluídas"
+                max={result.planned}
+                value={result.done}
+              />
+              <p className="hint">
+                A nota é a fração de séries concluídas × 10. Considera só
+                treinos finalizados no período. Faltas e cancelamentos ficam de
+                fora.
+              </p>
+            </div>
+          </>
+        )}
+        {result.estimated > 0 && (
+          <p className="hint">
+            Estimativa em {result.estimated} registro(s) antigo(s) com base na
+            ficha atual e nos mesmos exercícios.
+          </p>
+        )}
+        {result.excluded > 0 && (
+          <p className="hint">
+            Registros sem ficha identificável, fora do cálculo:{" "}
+            {result.excluded}.
+          </p>
+        )}
+      </section>
+      <section className="card">
+        <h2>Agenda atual</h2>
+        <p className="hint">
+          A nota abaixo acompanha o plano semanal, independentemente do filtro
+          de histórico.
+        </p>
+        {natural ? (
+          <WeekGrade {...program(natural.p, natural.week)} {...natural} />
+        ) : (
+          <p>Crie um plano semanal para avaliar a distribuição dos treinos.</p>
+        )}
+        <button className="outline full" onClick={() => navigate("routines")}>
+          Abrir plano semanal
+        </button>
+      </section>
+    </>
+  );
+}

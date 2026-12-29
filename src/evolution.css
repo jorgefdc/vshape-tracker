@@ -3,7 +3,7 @@
   gap: 5px;
 }
 .evolution .ev-tabs {
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 .evolution .filters button {
   padding: 12px 0;

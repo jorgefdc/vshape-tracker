@@ -1,3 +1,4 @@
+import { WeekGrade } from "./Quality";
 import CancelWorkout from "./CancelWorkout";
 import React, { useState } from "react";
 import { program, days, initial, fresh, names, ex, routine } from "./natural";
@@ -209,6 +210,7 @@ export default function Planner({ data, update, open, cancel }) {
         ))}
       </div>
       <p>Toque para mudar a disponibilidade. ● Disponível · ✓ Feito</p>
+      <WeekGrade {...{orig,future,week,p}}/>
       <details className="agenda">
         <summary>Registrar treino feito ou reiniciar semana</summary>
         <p>

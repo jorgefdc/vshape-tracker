@@ -32,7 +32,7 @@ export default function App(){
   }
   window.scrollTo(0,0);
  }
- function finish(){if(!Object.values(sess.sets).some(v=>v.done)){alert('Marque uma série concluída.');return}if(!confirm('Finalizar treino?'))return;update(d=>{d.history.unshift({...d.sessions[day],day,date:iso(),routineName:active.name,exerciseNames:(d.sessions[day].ex||active.ex).map(e=>e[0])});if(d.sessions[day].planned)d.natural.week[d.sessions[day].slot]=record(d.sessions[day]);delete d.sessions[day]});setRunning(null);if(day==='Natural')setDay('A');setPage('history');window.scrollTo(0,0)}
+ function finish(){if(!Object.values(sess.sets).some(v=>v.done)){alert('Marque uma série concluída.');return}if(!confirm('Finalizar treino?'))return;update(d=>{d.history.unshift({...d.sessions[day],ex:structuredClone(sessionExercises),day,date:iso(),routineName:active.name,exerciseNames:(d.sessions[day].ex||active.ex).map(e=>e[0])});if(d.sessions[day].planned)d.natural.week[d.sessions[day].slot]=record(d.sessions[day]);delete d.sessions[day]});setRunning(null);if(day==='Natural')setDay('A');setPage('history');window.scrollTo(0,0)}
  const history=data.history||[];
  // Alterações rápidas são registradas na sessão. Só as permanentes também mudam o modelo do treino.
  function ensureRoutine(d,id){return d.sessions[id]??={started:iso(),sets:{},notes:{}}}
@@ -122,7 +122,7 @@ export default function App(){
  <button style={{marginTop:16}} className="outline" onClick={()=>{localStorage.setItem('ns-started','1');dismiss(false)}}>Começar sem importar</button>
  <p className="hint">Você também pode importar depois em Histórico. Confira suas medidas e treinos antes de remover qualquer cópia.</p></section></main>;
  return <><header className="top"><div className="brand"><img src="/d1.svg?v=mark" width="44" height="44" alt=""/><strong>NATURAL <em>SHAPE</em></strong></div><time>{new Intl.DateTimeFormat('pt-BR',{weekday:'short',day:'numeric',month:'short'}).format(clock).replaceAll('.','')}</time></header><main>
- {page==='dashboard'&&<Evolution data={data} allSets={allSets} navigate={id=>{setPage(id);window.scrollTo(0,0)}}/>}
+ {page==='dashboard'&&<Evolution data={data} allSets={allSets} navigate={id=>{if(id==='routines')setTab('plan');setPage(id);window.scrollTo(0,0)}}/>}
  {page==='routines'&&<MyWorkouts {...{data,available,tab,setTab}} draft={routineDraft} setDraft={setRoutineDraft} start={startRoutine} save={saveRoutine} remove={removeRoutine}>
  <Planner cancel={()=>discardSession("Natural")} data={data} update={update} open={()=>startRoutine("Natural")}/>
  </MyWorkouts>}
