@@ -1,3 +1,4 @@
+import { archiveWeek } from "./coach";
 import React from "react";
 import { days } from "./natural";
 import {
@@ -6,7 +7,6 @@ import {
   assignSheet,
   sheetSchedule,
 } from "./sheetPlan";
-import { WeekGrade } from "./Quality";
 import CancelWorkout from "./CancelWorkout";
 
 export function SheetLink({ week, data, id, update, setTab }) {
@@ -111,7 +111,7 @@ export default function SheetPlanner({ data, update, open, cancel, setTab }) {
               />
             </>
           )}
-          <details open className="sheet-days">
+          <details open={!orig.length} className="sheet-days">
             <summary>
               Definir fichas por dia · {orig.length}{" "}
               {orig.length === 1 ? "treino" : "treinos"}
@@ -175,7 +175,7 @@ export default function SheetPlanner({ data, update, open, cancel, setTab }) {
                   {pending.map((s) => s.title).join(", ")}. Selecione outro dia.
                 </p>
               )}
-              <WeekGrade {...{ orig, future, week, p, pending }} />
+
               {future.map(
                 (d, i) =>
                   d && (
@@ -196,14 +196,17 @@ export default function SheetPlanner({ data, update, open, cancel, setTab }) {
                           Confira a seleção antes de iniciar.
                         </p>
                       )}
-                      {d.items.map(([name, , warm, n, reps, rest], idx) => (
-                        <div className="pair" key={idx}>
-                          <span>{name}</span>
-                          <b>
-                            {n} × {reps} · {rest}s
-                          </b>
-                        </div>
-                      ))}
+                      <details>
+                        <summary>Ver exercícios</summary>
+                        {d.items.map(([name, , warm, n, reps, rest], idx) => (
+                          <div className="pair" key={idx}>
+                            <span>{name}</span>
+                            <b>
+                              {n} × {reps} · {rest}s
+                            </b>
+                          </div>
+                        ))}
+                      </details>
                       {week[i]?.rows ? (
                         <button
                           className="outline"
@@ -247,6 +250,7 @@ export default function SheetPlanner({ data, update, open, cancel, setTab }) {
                     )
                   )
                     update((d) => {
+                      archiveWeek(d);
                       d.sheetPlan.week = d.sheetPlan.links.map((id) =>
                         id ? true : null,
                       );

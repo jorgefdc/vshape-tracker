@@ -1,3 +1,5 @@
+import Comparison from "./Comparison";
+import Overview from "./Overview";
 import { Quality } from "./Quality";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -282,7 +284,8 @@ function Pair({ a, b, fallback }) {
       )}
       <p className="hint">
         Simulação na mesma escala. O avatar estima medidas ausentes e usa a
-        média dos lados para braços, coxas e panturrilhas. Cada antebraço é ajustado separadamente. O abdômen aparece só nos dados.
+        média dos lados para braços, coxas e panturrilhas. Cada antebraço é
+        ajustado separadamente. O abdômen aparece só nos dados.
       </p>
     </>
   );
@@ -356,8 +359,8 @@ function Compare({ records, fallback }) {
   );
 }
 export default function Evolution({ data, allSets, navigate }) {
-  const [tab, change] = useState(0),
-    [period, filter] = useState(0),
+  const [tab, change] = useState(4),
+    [period, filter] = useState(30),
     [exercise, select] = useState(""),
     [metric, choose] = useState("");
   const records = useMemo(
@@ -411,25 +414,35 @@ export default function Evolution({ data, allSets, navigate }) {
   );
   return (
     <div className="evolution">
-      <h1>Evolução</h1>
+      <div className="v-head">
+        <h1>Dashboard</h1>
+        <button className="outline" onClick={() => navigate("history")}>
+          Histórico
+        </button>
+      </div>
       <div className="filters ev-tabs">
-        {["Cargas", "Medidas", "Comparar", "Qualidade"].map((t, i) => (
+        {[4, 0, 1, 2, 3].map((i) => (
           <button
             className={i === tab ? "active" : ""}
             aria-pressed={tab === i}
             onClick={() => change(i)}
-            key={t}
+            key={i}
           >
-            {t}
+            {["Cargas", "Medidas", "Comparar", "Qualidade", "Resumo"][i]}
           </button>
         ))}
       </div>
+      {(tab === 4 || tab === 3) && (
+        <Comparison {...{ data, allSets, navigate }} />
+      )}
+      {tab !== 2 && <h2>Histórico por período</h2>}
       {tab !== 2 && (
         <div className="filters ev-range">
           {[
             [7, "7 dias"],
             [30, "30 dias"],
             [90, "90 dias"],
+            [180, "6 meses"],
             [365, "1 ano"],
             [0, "Tudo"],
           ].map(([p, t]) => (
@@ -443,7 +456,25 @@ export default function Evolution({ data, allSets, navigate }) {
           ))}
         </div>
       )}
-      {tab === 3 && <Quality {...{data,history,navigate}}/>}
+      {tab === 4 && (
+        <Overview
+          {...{
+            data,
+            allSets,
+            history,
+            period,
+            stats,
+            within,
+            navigate,
+            change,
+            exercises,
+            chosen,
+            select,
+            loads,
+          }}
+        />
+      )}
+      {tab === 3 && <Quality {...{ data, history, navigate }} />}
       {tab === 0 && (
         <>
           <section className="card">
@@ -556,7 +587,8 @@ export default function Evolution({ data, allSets, navigate }) {
           ) : (
             <>
               <p>
-                Selecione a data e registre as medidas na aba Avatar. {records.length ? "Falta" : "Faltam"}{" "}
+                Selecione a data e registre as medidas na aba Avatar.{" "}
+                {records.length ? "Falta" : "Faltam"}{" "}
                 {records.length ? "uma medição" : "duas medições"} para
                 comparar.
               </p>

@@ -23,6 +23,33 @@ export function parseBackup(json) {
     throw Error();
   for (const field of ["bodyMeasurements", "measurements", "photos"])
     if (data[field] != null && !Array.isArray(data[field])) throw Error();
+  if (
+    data.checkins != null &&
+    (!object(data.checkins) ||
+      !Object.values(data.checkins).every(
+        (v) =>
+          Array.isArray(v) &&
+          v.length === 5 &&
+          v.every((x) => [0, 1, 2].includes(x)),
+      ))
+  )
+    throw Error();
+  if (
+    data.planArchive != null &&
+    (!Array.isArray(data.planArchive) ||
+      !data.planArchive.every(
+        (a) =>
+          object(a) &&
+          Number.isInteger(a.done) &&
+          Number.isInteger(a.total) &&
+          a.total > 0 &&
+          a.done >= 0 &&
+          a.done <= a.total &&
+          (a.grade == null || Number.isFinite(a.grade)) &&
+          Number.isFinite(Date.parse(a.date)),
+      ))
+  )
+    throw Error();
   if (data.bodyMeasurements && !data.bodyMeasurements.every(object))
     throw Error();
   if (

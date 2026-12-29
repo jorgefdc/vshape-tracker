@@ -1,5 +1,5 @@
+import { sheetId, projectedPlan } from "./coach";
 import React, { useState } from "react";
-import { activePlan } from "./sheetPlan";
 import { planQuality, execution } from "./quality";
 import "./quality.css";
 
@@ -52,9 +52,9 @@ export function WeekGrade({ orig, future, week, p, pending = [] }) {
       <details>
         <summary>Como a nota é calculada</summary>
         <p>
-          Comparamos as séries diretas feitas e previstas com o programa
-          habitual. O volume vale 6 pontos e os dias de treino por grupo valem
-          2. Prioridades têm peso duplo nesses dois critérios. Séries extras não
+          Comparamos as séries diretas previstas com o programa habitual. O
+          volume vale 6 pontos e os dias de treino por grupo valem 2.
+          Prioridades têm peso duplo nesses dois critérios. Séries extras não
           compensam outros grupos.
         </p>
         <p>
@@ -64,8 +64,9 @@ export function WeekGrade({ orig, future, week, p, pending = [] }) {
           para 10.
         </p>
         <p>
-          Treinos marcados manualmente contam como completos. A nota é uma
-          referência do app. Não mede recuperação, técnica ou ganho muscular.
+          Marcar como feito atualiza a agenda, sem criar séries na execução
+          real. A nota é uma referência do app. Não mede recuperação, técnica ou
+          ganho muscular.
         </p>
         {groups.map((g) => (
           <div className="grade-line" key={g.name}>
@@ -85,8 +86,6 @@ export function WeekGrade({ orig, future, week, p, pending = [] }) {
 
 export function Quality({ data, history, navigate }) {
   const [filter, setFilter] = useState("");
-  const sheetId = (h) =>
-    h.planned?.sources?.length === 1 ? h.planned.sources[0].id : h.day;
   const ids = [...new Set(history.map(sheetId).filter(Boolean))];
   if (!ids.includes("Natural") && history.some((h) => h.planned))
     ids.unshift("Natural");
@@ -101,7 +100,7 @@ export function Quality({ data, history, navigate }) {
     ),
     data.customRoutines,
   );
-  const natural = activePlan(data);
+  const natural = projectedPlan(data);
   return (
     <>
       <section className="card">
@@ -117,7 +116,8 @@ export function Quality({ data, history, navigate }) {
               <option key={id} value={id}>
                 {id === "Natural"
                   ? "Plano semanal"
-                  : history.find((h) => sheetId(h) === id)?.routineName ||
+                  : history.find((h) => sheetId(h) === id)?.planned?.title ||
+                    history.find((h) => sheetId(h) === id)?.routineName ||
                     data.customRoutines[id]?.name ||
                     "Treino " + id}
               </option>

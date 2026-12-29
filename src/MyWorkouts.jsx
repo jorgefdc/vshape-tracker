@@ -1,3 +1,4 @@
+import { CoachCard } from "./Coach";
 import { SheetLink } from "./SheetPlanner";
 import { nextSheet, weeklySheets, saveWeekly } from "./sheetPlan";
 import React, { useState } from "react";
@@ -140,6 +141,8 @@ export default function MyWorkouts({
   setDraft,
   start,
   startWeekly,
+  allSets,
+  catalog,
   save,
   remove,
   children,
@@ -326,6 +329,12 @@ export default function MyWorkouts({
             <h2>{sheet.name}</h2>
             <p>{sheet.focus}</p>
             <ExerciseList r={sheet} />
+            <CoachCard
+              data={data}
+              sheet={sheet}
+              id={editKey}
+              allSets={allSets}
+            />
             <div className="mw-actions">
               {!done && (
                 <button
@@ -374,7 +383,12 @@ export default function MyWorkouts({
   );
   return (
     <div className="mw">
-      <h1>Meus treinos</h1>
+      <div className="v-head">
+        <h1>Treinos</h1>
+        <button className="outline" onClick={catalog}>
+          Biblioteca
+        </button>
+      </div>
       <div className="mw-tabs">
         {[
           ["mine", "Minhas fichas"],
@@ -450,6 +464,7 @@ export default function MyWorkouts({
                   </p>
                 )}
                 <ExerciseList r={r} />
+                <CoachCard data={data} sheet={r} id={id} allSets={allSets} />
                 {tab === "mine" && (
                   <SheetLink week={week} {...{ data, id, update, setTab }} />
                 )}

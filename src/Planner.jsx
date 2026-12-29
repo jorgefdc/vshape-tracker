@@ -1,8 +1,7 @@
-import { WeekGrade } from "./Quality";
+import { archiveWeek } from "./coach";
 import CancelWorkout from "./CancelWorkout";
 import React, { useState } from "react";
 import { program, days, initial, fresh, names, ex, routine } from "./natural";
-import Guide from "./Guide";
 
 const fields = {
   level: ["Experiência", "Iniciante", "Intermediário", "Avançado"],
@@ -63,12 +62,6 @@ export default function Planner({ data, update, open, cancel }) {
   }
   return (
     <section className="card natural">
-      <small className="accent">NATURAL SHAPE</small>
-      <h2>Hipertrofia para atletas naturais</h2>
-      <p>
-        Seu perfil corporal fica em Avatar. Aqui você escolhe a rotina e os dias
-        em que pode treinar.
-      </p>
       {current && (
         <>
           <button className="primary" onClick={open}>
@@ -179,7 +172,10 @@ export default function Planner({ data, update, open, cancel }) {
           <article key={d.id}>
             <h3>{d.title}</h3>
             {d.edited && <small>Ficha personalizada</small>}
-            {display(d)}
+            <details>
+              <summary>Ver exercícios</summary>
+              {display(d)}
+            </details>
           </article>
         ))}
       </details>
@@ -215,7 +211,7 @@ export default function Planner({ data, update, open, cancel }) {
         ))}
       </div>
       <p>Toque para mudar a disponibilidade. ● Disponível · ✓ Feito</p>
-      <WeekGrade {...{ orig, future, week, p }} />
+
       <details className="agenda">
         <summary>Registrar treino feito ou reiniciar semana</summary>
         <p>
@@ -262,7 +258,10 @@ export default function Planner({ data, update, open, cancel }) {
             if (
               confirm("Reiniciar agenda? O histórico de séries será mantido.")
             )
-              store(fresh(p));
+              update((d) => {
+                archiveWeek(d);
+                d.natural = { p, week: fresh(p) };
+              });
           }}
         >
           Nova semana
@@ -298,7 +297,10 @@ export default function Planner({ data, update, open, cancel }) {
               </small>
               <h3>{d.title}</h3>
               {d.edited && <small>Ficha personalizada</small>}
-              {display(d)}
+              <details>
+                <summary>Ver exercícios</summary>
+                {display(d)}
+              </details>
               {!week[i]?.rows ? (
                 <>
                   <button
@@ -328,24 +330,25 @@ export default function Planner({ data, update, open, cancel }) {
             </article>
           ),
       )}
-      <h3>Séries diretas · habitual → semana</h3>
-      {names.map((name, i) => (
-        <div className="pair" key={i}>
-          {name}
-          <b>
-            {target[i]} → {actual[i]}
-          </b>
-        </div>
-      ))}
-      <p>
-        O ajuste considera as séries do programa. Marcar como feito pressupõe a
-        sessão completa. Para registrar cargas e séries reais no histórico, use
-        Iniciar treino.
-      </p>
-      <button className="outline" onClick={() => window.print()}>
-        Imprimir ou salvar PDF
-      </button>
-      <Guide />
+      <details>
+        <summary>Séries diretas · habitual → semana</summary>
+        {names.map((name, i) => (
+          <div className="pair" key={i}>
+            {name}
+            <b>
+              {target[i]} → {actual[i]}
+            </b>
+          </div>
+        ))}
+        <p>
+          O ajuste considera as séries do programa. Marcar como feito pressupõe
+          a sessão completa. Para registrar cargas e séries reais no histórico,
+          use Iniciar treino.
+        </p>
+        <button className="outline" onClick={() => window.print()}>
+          Imprimir ou salvar PDF
+        </button>
+      </details>
     </section>
   );
 }

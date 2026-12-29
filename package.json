@@ -1,13 +1,13 @@
 {
   "name": "fit-tracker-vshape-react",
-  "version": "0.7.0",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build && node pwa.mjs && node android/ui.mjs",
     "preview": "vite preview",
-    "test": "node --test src/avatar/skeleton.test.js src/natural.test.js src/trends.test.js src/avatarProfile.test.js src/backup.test.js src/quality.test.js src/sheetPlan.test.js",
+    "test": "node --test src/avatar/skeleton.test.js src/natural.test.js src/trends.test.js src/avatarProfile.test.js src/backup.test.js src/quality.test.js src/sheetPlan.test.js src/coach.test.js",
     "release:ui": "npm test && vite build && node pwa.mjs && node android/ui.mjs --sign"
   },
   "dependencies": {

@@ -1,3 +1,5 @@
+import {Home,Learn} from "./Coach";
+import {House, ChevronRight} from "lucide-react";
 import {completedSheet,nextSheet,startWeekly,emptyPlan,activePlan} from "./sheetPlan";
 import SheetPlanner from "./SheetPlanner";
 import PwaUpdates from "./PwaUpdates";
@@ -17,7 +19,7 @@ function read(){try{const d=JSON.parse(localStorage.getItem(KEY));return d&&type
 function allSets(h){return Object.entries(h.sets||{}).filter(([,v])=>v.done).map(([key,v])=>({key,exercise:h.exerciseNames?.[Number(key.split('-')[0])]||h.ex?.[Number(key.split('-')[0])]?.[0]||routines[h.day]?.ex[Number(key.split('-')[0])]?.[0]||key,hasLoad:v.kg!=null&&String(v.kg).trim()!==''&&Number.isFinite(+v.kg)&&+v.kg>=0,kg:Number(v.kg)||0,reps:Number(v.reps)||0,restMeasured:v.restMeasured??null}))}
 function download(name,text,type){if(window.NaturalAndroid){window.NaturalAndroid.save(text);return;}const url=URL.createObjectURL(new Blob([text],{type})),a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 export default function App(){
- const [quickAdd,setQuickAdd]=useState(null),[showCatalogPicker,setShowCatalogPicker]=useState(false),[data,setData]=useState(read),[tab,setTab]=useState("mine"),[routineDraft,setRoutineDraft]=useState(null),[page,setPage]=useState('train'),[day,setDay]=useState(()=>Object.keys(data.sessions).find(k=>data.sessions[k]?.focus&&(routines[k]||k==='Natural'||data.customRoutines[k]))||(data.sessions.Natural?'Natural':Object.keys(data.sessions).find(k=>routines[k]||data.customRoutines[k])||'A')),[running,setRunning]=useState(null),[clock,setClock]=useState(Date.now());
+ const [quickAdd,setQuickAdd]=useState(null),[showCatalogPicker,setShowCatalogPicker]=useState(false),[data,setData]=useState(read),[tab,setTab]=useState("mine"),[routineDraft,setRoutineDraft]=useState(null),[page,setPage]=useState(()=>Object.values(data.sessions).some(s=>s.focus)?'train':'home'),[day,setDay]=useState(()=>Object.keys(data.sessions).find(k=>data.sessions[k]?.focus&&(routines[k]||k==='Natural'||data.customRoutines[k]))||(data.sessions.Natural?'Natural':Object.keys(data.sessions).find(k=>routines[k]||data.customRoutines[k])||'A')),[running,setRunning]=useState(null),[clock,setClock]=useState(Date.now());
  const initialData=React.useRef(data);
  useEffect(()=>{if(data===initialData.current)return;try{localStorage.setItem(KEY,JSON.stringify(data))}catch{alert('Armazenamento cheio. Exporte um backup.')}},[data]);
  useEffect(()=>{setClock(Date.now());const t=setInterval(()=>setClock(Date.now()),running?1000:60000);return()=>clearInterval(t)},[running]);
@@ -28,6 +30,7 @@ export default function App(){
  function discardSession(id){
   update(d=>{delete d.sessions[id]});
   setRunning(timer=>timer?.day===id?null:timer);
+  if(id!=='Natural')setPage('home');
   if(id==='Natural'){
    if(day===id)setDay('A');
    setTab('plan');setPage('routines');
@@ -43,6 +46,11 @@ export default function App(){
  else if(linkedDay){
   d.sheetPlan.week[linkedSlot]=completedSheet({...session,ex:sessionExercises,planned:linkedDay});
   d.history[0].planned=linkedDay;d.history[0].slot=linkedSlot;
+ }
+ const target=session.planned||linkedDay;
+ if(target){
+ const w=target.sources?d.sheetPlan.week:d.natural.week;
+ w[session.planned?session.slot:linkedSlot].prescription=structuredClone(target);
  }
  delete d.sessions[day]});setRunning(null);if(day==='Natural')setDay('A');setPage('history');window.scrollTo(0,0)}
  const history=data.history||[];
@@ -125,7 +133,12 @@ export default function App(){
    update(d=>{ensureRoutine(d,id).focus=true});
    setDay(id);setQuickAdd(null);setPage('train');window.scrollTo(0,0)
  }
- const nav=[['train','Treinar',Dumbbell],['routines','Meus treinos',CalendarDays],['catalog','Biblioteca',BookOpen],['avatar','Avatar',UserRound],['dashboard','Evolução',ChartNoAxesCombined],['history','Histórico',History]];
+ const nav=[['home','Hoje',House],['routines','Treinos',Dumbbell],['dashboard','Dashboard',ChartNoAxesCombined],['profile','Perfil',UserRound]];
+ const section=({train:'home',catalog:'routines',avatar:'profile',learn:'profile',history:'dashboard'})[page]||page;
+ function go(id,mode='mine'){
+ if(id==='routines')setTab(mode);
+ setPage(id==='train'?'home':id);window.scrollTo(0,0)
+ }
  const [welcome,dismiss]=useState(()=>!!window.NaturalAndroid&&!localStorage.getItem(KEY)&&!localStorage.getItem('ns-started'));
  async function importJSON(file){
    if(!file)return;
@@ -139,17 +152,20 @@ export default function App(){
    alert('Importação verificada. '+counts);
    location.reload();
  }
- useAndroidUpdates(!welcome&&page==='train'&&!quickAdd&&!running&&!routineDraft&&!Object.keys(data.sessions).length);
+ useAndroidUpdates(!welcome&&page==='home'&&!quickAdd&&!running&&!routineDraft&&!Object.keys(data.sessions).length);
  if(welcome)return <main><div className="brand"><img src="/d1.svg?v=mark" width="54" height="54" alt=""/><strong>NATURAL <em>SHAPE</em></strong></div>
  <section className="card"><h1>Traga seu histórico</h1>
- <p>No Natural Shape do navegador, abra Histórico → Backup dos treinos → Exportar. Depois escolha o arquivo JSON aqui.</p>
+ <p>No Natural Shape do navegador, abra Perfil → Backup dos treinos → Exportar. Depois escolha o arquivo JSON aqui.</p>
  <p>Os dados ficam neste aplicativo. A versão web continua com sua cópia e não sincroniza automaticamente.</p>
  <label className="primary upload">Importar backup<input type="file" accept=".json,application/json" hidden onChange={e=>{importJSON(e.target.files?.[0]);e.target.value=""}}/></label>
  <button style={{marginTop:16}} className="outline" onClick={()=>{localStorage.setItem('ns-started','1');dismiss(false)}}>Começar sem importar</button>
- <p className="hint">Você também pode importar depois em Histórico. Confira suas medidas e treinos antes de remover qualquer cópia.</p></section></main>;
+ <p className="hint">Você também pode importar depois em Perfil. Confira suas medidas e treinos antes de remover qualquer cópia.</p></section></main>;
  return <><header className="top"><div className="brand"><img src="/d1.svg?v=mark" width="44" height="44" alt=""/><strong>NATURAL <em>SHAPE</em></strong></div><time>{new Intl.DateTimeFormat('pt-BR',{weekday:'short',day:'numeric',month:'short'}).format(clock).replaceAll('.','')}</time></header><main>
- {page==='dashboard'&&<Evolution data={data} allSets={allSets} navigate={id=>{if(id==='routines')setTab('plan');setPage(id);window.scrollTo(0,0)}}/>}
- {page==='routines'&&<MyWorkouts startWeekly={openWeekly} {...{data,available,tab,setTab,update}} draft={routineDraft} setDraft={setRoutineDraft} start={startRoutine} save={saveRoutine} remove={removeRoutine}>
+ {page==='home'&&<Home {...{data,available,update,allSets,go}} start={startRoutine} startWeekly={openWeekly}/>}
+ {page==='learn'&&<Learn/>}
+ {page==='profile'&&<><h1>Perfil</h1><div className="v-menu">{[['avatar','Avatar, medidas e metas',UserRound],['learn','Central de conhecimento',BookOpen],['history','Histórico de treinos',History]].map(([id,label,Icon])=><button className="outline" key={id} onClick={()=>go(id)}><Icon size={19}/>{label}<ChevronRight size={17}/></button>)}</div></>}
+ {page==='dashboard' &&<Evolution data={data} allSets={allSets} navigate={id=>go(id,'plan')}/>}
+ {page==='routines'&&<MyWorkouts allSets={allSets} catalog={()=>go("catalog")} startWeekly={openWeekly} {...{data,available,tab,setTab,update}} draft={routineDraft} setDraft={setRoutineDraft} start={startRoutine} save={saveRoutine} remove={removeRoutine}>
  <div className="mw-tabs plan-mode">
  {["Automático","Usar minhas fichas"].map((label,i)=><button key={label} disabled={!!data.sessions.Natural}
  className={!!data.sheetPlan?.active===!!i?"primary":"outline"} aria-pressed={!!data.sheetPlan?.active===!!i}
@@ -157,15 +173,15 @@ export default function App(){
  </div>
  {data.sheetPlan?.active?<SheetPlanner {...{data,update,setTab}} open={openWeekly} cancel={()=>discardSession("Natural")}/>:<Planner cancel={()=>discardSession("Natural")} data={data} update={update} open={()=>startRoutine("Natural")}/>}
  </MyWorkouts>}
- {page==='train'&&(day!=='Natural'||data.sessions.Natural)&&<Workout startRoutine={startRoutine} cancel={()=>discardSession(day)} {...{data,day,setDay,active,available,sess,sessionExercises,editSet,startSet,finish,setRunning,openQuickAdd,setQuickAdd,update}} plan={()=>{setTab('plan');setPage('routines');window.scrollTo(0,0)}}/>}
+ {page==='train'&&(day!=='Natural'||data.sessions.Natural)&&<Workout allSets={allSets} startRoutine={startRoutine} cancel={()=>discardSession(day)} {...{data,day,setDay,active,available,sess,sessionExercises,editSet,startSet,finish,setRunning,openQuickAdd,setQuickAdd,update}} plan={()=>{setTab('plan');setPage('routines');window.scrollTo(0,0)}}/>}
  {page==='avatar'&&<><h1>Meu avatar</h1><Shape data={data} update={update}/></>}
  {page==='catalog'&&<><h1>Biblioteca de exercícios</h1><p>Encontre exercícios de academia por músculo, nível técnico e equipamento. Os tempos são estimativas, não regras fixas.</p><ExerciseLibrary onChoose={item=>{setPage('train');setQuickAdd({type:'exercise',name:item.name,group:item.group,series:'2',reps:'8–12',rest:'90'});setShowCatalogPicker(false)}}/></>}
- {page==='history'&&<><h1>Histórico</h1>{history.map((h,i)=><details className="card" key={i}><summary>Treino {h.planned?.title||h.routineName||h.day} · {date(h.date)} · {allSets(h).length} séries</summary>{allSets(h).map((e,j)=><div className="line" key={j}><span>{e.exercise}</span><b>{e.kg} kg × {e.reps}</b></div>)}</details>)}{!history.length&&<p>Finalize um treino para registrar seu histórico.</p>}</>}
- {page==='history'&&<details className="card backup"><summary>Backup dos treinos</summary><p>O arquivo inclui treinos, medidas, planos e respostas rápidas. Guarde-o em local privado. As versões web e Android mantêm cópias separadas.</p><button className="outline" onClick={()=>download('natural-shape-backup.json',backup(data),'application/json')}><Download size={16}/> Exportar</button><label className="outline upload" style={{marginLeft:8}}><Upload size={16}/> Importar JSON<input type="file" accept=".json,application/json" hidden onChange={e=>{importJSON(e.target.files?.[0]);e.target.value=""}}/></label></details>}{page==='history'&&<><AndroidUpdates/><PwaUpdates/></>}</main>{quickAdd&&<div className="pg-guide-backdrop" onClick={()=>{setQuickAdd(null);setShowCatalogPicker(false)}}><section className="pg-guide-dialog" role="dialog" aria-modal="true" aria-label="Alteração rápida do treino" onClick={e=>e.stopPropagation()}>
+ {page==='history'&&<><div className="v-head"><h1>Histórico</h1><button className="outline" onClick={()=>go("dashboard")}>Dashboard</button></div>{history.map((h,i)=><details className="card" key={i}><summary>Treino {h.planned?.title||h.routineName||h.day} · {date(h.date)} · {allSets(h).length} séries</summary>{allSets(h).map((e,j)=><div className="line" key={j}><span>{e.exercise}</span><b>{e.kg} kg × {e.reps}</b></div>)}</details>)}{!history.length&&<p>Finalize um treino para registrar seu histórico.</p>}</>}
+ {page==='profile'&&<details className="card backup"><summary>Backup dos treinos</summary><p>O arquivo inclui treinos, medidas, planos e respostas rápidas. Guarde-o em local privado. As versões web e Android mantêm cópias separadas.</p><button className="outline" onClick={()=>download('natural-shape-backup.json',backup(data),'application/json')}><Download size={16}/> Exportar</button><label className="outline upload" style={{marginLeft:8}}><Upload size={16}/> Importar JSON<input type="file" accept=".json,application/json" hidden onChange={e=>{importJSON(e.target.files?.[0]);e.target.value=""}}/></label></details>}{page==='profile'&&<><AndroidUpdates/><PwaUpdates/></>}</main>{quickAdd&&<div className="pg-guide-backdrop" onClick={()=>{setQuickAdd(null);setShowCatalogPicker(false)}}><section className="pg-guide-dialog" role="dialog" aria-modal="true" aria-label="Alteração rápida do treino" onClick={e=>e.stopPropagation()}>
  <div className="pg-guide-header"><h2>{quickAdd.type==='exercise'?'Adicionar exercício':'Adicionar série'}</h2><button className="outline" onClick={()=>{setQuickAdd(null);setShowCatalogPicker(false)}} aria-label="Fechar">✕</button></div>
  {quickAdd.type==='exercise'?<>{!showCatalogPicker&&<button className="primary full" style={{margin:'6px 0 14px'}} onClick={()=>setShowCatalogPicker(true)}>Buscar na biblioteca de exercícios</button>}{showCatalogPicker&&<><button className="outline full" onClick={()=>setShowCatalogPicker(false)}>Voltar aos detalhes</button><ExerciseLibrary compact onChoose={selectCatalogExercise}/></>}{!showCatalogPicker&&<><label className="hint">Exercício<input className="formfield" autoFocus value={quickAdd.name} onChange={e=>setQuickAdd(q=>({...q,name:e.target.value}))} placeholder="Ex.: Remada baixa"/></label><label className="hint">Grupo muscular<input className="formfield" value={quickAdd.group} onChange={e=>setQuickAdd(q=>({...q,group:e.target.value}))} placeholder="Ex.: Costas"/></label><div className="quick-fields"><label className="hint">Séries<input className="formfield" type="number" min="1" max="10" value={quickAdd.series} onChange={e=>setQuickAdd(q=>({...q,series:e.target.value}))}/></label><label className="hint">Repetições<input className="formfield" value={quickAdd.reps} onChange={e=>setQuickAdd(q=>({...q,reps:e.target.value}))}/></label><label className="hint">Descanso (s)<input className="formfield" type="number" min="0" max="600" value={quickAdd.rest} onChange={e=>setQuickAdd(q=>({...q,rest:e.target.value}))}/></label></div></> }</>:<p>Adicionar mais uma série em <strong>{quickAdd.name}</strong>?</p>}
  {!showCatalogPicker&&<><h3 style={{fontSize:16,margin:'16px 0 6px'}}>Essa mudança vale para quando?</h3>
  <div className="quick-actions"><button className="outline" onClick={()=>applyQuickAdd(false)}>Só hoje</button>{day!=='Natural'&&!sess.routineName&&<button className="primary" onClick={()=>applyQuickAdd(true)}>Salvar para os próximos treinos</button>}</div>
  <p className="hint">Só hoje altera apenas a sessão atual. A opção permanente também atualiza o treino salvo.</p></>}
- </section></div>}{running&&<Rest {...{running,clock,setRunning}}/>}<nav className="bottom">{nav.map(([id,label,Icon])=><button key={id} aria-current={page===id?"page":undefined} className={page===id?'active':''} onClick={()=>{if(routineDraft){if(id==='routines'||!confirm('Sair sem salvar as alterações da ficha?'))return;setRoutineDraft(null)}if(id==='routines')setTab('mine');setPage(id);window.scrollTo(0,0)}}><Icon size={19}/><small>{label}</small></button>)}</nav></>
+ </section></div>}{running&&<Rest {...{running,clock,setRunning}}/>}<nav className="bottom">{nav.map(([id,label,Icon])=><button key={id} aria-current={section===id?"page":undefined} className={section===id?'active':''} onClick={()=>{if(routineDraft){if(id==='routines'||!confirm('Sair sem salvar as alterações da ficha?'))return;setRoutineDraft(null)}if(id==='routines')setTab('mine');setPage(id);window.scrollTo(0,0)}}><Icon size={19}/><small>{label}</small></button>)}</nav></>
 }

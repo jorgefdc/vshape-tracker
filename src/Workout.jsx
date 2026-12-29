@@ -1,3 +1,6 @@
+import { ExerciseTip } from "./Coach";
+import { progression, warning } from "./coach";
+import { day as dateKey } from "./trends";
 import CancelWorkout from "./CancelWorkout";
 import TrainingTools from "./TrainingTools";
 import { groups } from "./choices";
@@ -32,6 +35,7 @@ export default function Workout({
   startSet,
   finish,
   startRoutine,
+  allSets,
   cancel,
   setRunning,
   openQuickAdd,
@@ -339,6 +343,15 @@ export default function Workout({
                     {duration(ex[5])}
                   </button>
                 </div>
+                {focused && (
+                  <ExerciseTip
+                    row={ex}
+                    tip={
+                      warning(data.checkins?.[dateKey(new Date())]) ||
+                      progression(data.history, [ex], allSets)[0]
+                    }
+                  />
+                )}
                 {prior && (
                   <p className="ns-prev">
                     Última sessão · {prior.kg} kg × {prior.reps} reps
