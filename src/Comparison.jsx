@@ -1,17 +1,18 @@
 import React, { useState } from "react";
 import { comparePeriod } from "./coach";
-import { execution } from "./quality";
+
 import { day, fmt, number } from "./trends";
 export default function Comparison({ data, allSets, navigate }) {
   const [mode, set] = useState("week");
   const {
     projected: p,
+    grade,
     history,
     actual,
     start,
     end,
   } = comparePeriod(data, allSets, day(new Date()), mode);
-  const grade = execution(history, data.customRoutines);
+
   const score = (v) => (v == null ? "—" : number(v) + "/10");
   return (
     <section className="v-compare card">
@@ -49,7 +50,9 @@ export default function Comparison({ data, allSets, navigate }) {
         <div>
           <small>Execução real</small>
           <h2>{score(grade.value)}</h2>
-          <small>Séries cumpridas</small>
+          <small>
+            {grade.total ? "Adesão ao plano" : "Séries registradas"}
+          </small>
           <p>
             {history.length} {history.length === 1 ? "treino" : "treinos"}
             <br />
@@ -57,12 +60,51 @@ export default function Comparison({ data, allSets, navigate }) {
           </p>
         </div>
       </div>
-      {p && (
-        <p>
-          Até hoje · {actual.length} {actual.length === 1 ? "série" : "séries"}{" "}
-          {actual.length === 1 ? "registrada" : "registradas"} e {p.due}{" "}
-          previstas pela agenda atual.
+      {grade.total > 0 && (
+        <p role="status">
+          <b>
+            {grade.used} de {grade.total} treinos avaliados com registro ·{" "}
+            {grade.missed} {grade.missed === 1 ? "falta" : "faltas"}
+          </b>
+          <br />
+          {grade.done} de {grade.planned} séries do plano
         </p>
+      )}
+      {grade.manual > 0 && (
+        <p>{grade.manual} marcados como feitos sem séries, fora da nota.</p>
+      )}
+      {grade.fallback && (
+        <p>
+          {grade.value == null
+            ? "Nenhum treino vencido ou registrado neste período."
+            : "Sem agenda avaliável. Nota apenas das séries registradas."}
+        </p>
+      )}
+      {grade.since && start < grade.since && (
+        <p>Comparação com a agenda a partir de {fmt(grade.since)}.</p>
+      )}
+      {grade.entries.length > 0 && (
+        <details className="score-list">
+          <summary>Conferir treinos e faltas</summary>
+          {grade.entries
+            .slice()
+            .sort((a, b) => b.date.localeCompare(a.date))
+            .map((e) => (
+              <div className="line" key={e.date + e.id}>
+                <span>
+                  {fmt(e.date)} · {e.title}
+                  {e.recurring ? " (recorrente)" : ""}
+                </span>
+                <b>
+                  {e.status === "missed"
+                    ? "Falta"
+                    : e.status === "manual"
+                      ? "Sem séries"
+                      : e.done + "/" + e.sets}
+                </b>
+              </div>
+            ))}
+        </details>
       )}
       <details>
         <summary>Entender as avaliações</summary>
@@ -73,10 +115,12 @@ export default function Comparison({ data, allSets, navigate }) {
           planos antigos.
         </p>
         <p>
-          A nota real é a proporção de séries feitas nas sessões finalizadas ×
-          10. Inclui fichas manuais e automáticas. Marcar como feito na agenda
-          não cria séries. Faltas não entram na nota. Registros sem prescrição
-          ficam fora da nota, mas contam nos totais.
+          Cada treino tem o mesmo peso. A nota é a média das frações de séries
+          concluídas × 10. Uma falta vale zero. O treino de hoje entra quando
+          finalizado ou, se faltar, amanhã. Reposições da mesma ficha na semana
+          contam uma vez. Semanas sem abrir o app repetem a última agenda salva.
+          Treinos extras aparecem nos totais e não apagam faltas. Sem agenda,
+          mostramos apenas a proporção de séries realizadas.{" "}
         </p>
         {grade.estimated > 0 && (
           <p>{grade.estimated} sessão(ões) com prescrição estimada.</p>

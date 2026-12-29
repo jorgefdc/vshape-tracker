@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Sparkles } from "lucide-react";
 import { weeklyStats, recordCount, progression, warning } from "./coach";
-import { execution } from "./quality";
+import { adherence } from "./adherence";
 import { weeklySheets } from "./sheetPlan";
 import { day, fmt, number } from "./trends";
 
@@ -46,7 +46,7 @@ export default function Overview({
   const { weeks, groups, tips } = weeklyStats(history, allSets, now, period);
   const group = groups.includes(picked) ? picked : groups[0];
 
-  const grade = execution(history, data.customRoutines);
+  const grade = adherence(data, now, within);
   const records = recordCount(data.history, allSets, within);
   const archive = (data.planArchive || []).filter((a) => within(day(a.date)));
   const rows = [
@@ -80,10 +80,11 @@ export default function Overview({
         <summary>Como ler os números</summary>
         <p>
           A agenda mostra a semana aberta. O período filtra treinos finalizados.
-          Execução é a proporção das séries previstas que você concluiu × 10. Em
-          registros antigos, pode usar uma ficha equivalente. O volume soma kg ×
-          repetições. Recordes contam combinações de exercício e repetições que
-          superaram uma carga anterior.
+          Execução é a média das frações de séries feitas por treino do plano ×
+          10, com zero para faltas. Sem agenda, vale a proporção de séries
+          registradas. Em registros antigos, pode usar uma ficha equivalente. O
+          volume soma kg × repetições. Recordes contam combinações de exercício
+          e repetições que superaram uma carga anterior.
         </p>
       </details>
       {history.length > 0 ? (

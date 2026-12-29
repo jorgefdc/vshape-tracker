@@ -29,6 +29,12 @@ self.addEventListener("fetch",event=>{
   if(!home && !files.includes(url.pathname)) return;
   event.respondWith((async()=>{
     const cache=await caches.open(cacheName);
+    if(url.pathname==="/manifest.webmanifest" || url.pathname.startsWith("/d1-mark-")){
+      try {
+        const live=await fetch(request,{cache:"no-store"});
+        if(live.ok)return live;
+      } catch { /* Use the verified offline version below. */ }
+    }
     const cached=await cache.match(home?"/":url.pathname);
     return cached || fetch(request);
   })());

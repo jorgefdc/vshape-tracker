@@ -1,6 +1,8 @@
+import { adherence } from "./adherence";
+import { day } from "./trends";
 import { sheetId, projectedPlan } from "./coach";
 import React, { useState } from "react";
-import { planQuality, execution } from "./quality";
+import { planQuality } from "./quality";
 import "./quality.css";
 
 function Grade({ label, value }) {
@@ -84,22 +86,24 @@ export function WeekGrade({ orig, future, week, p, pending = [] }) {
   );
 }
 
-export function Quality({ data, history, navigate }) {
+export function Quality({ data, history, navigate, within }) {
   const [filter, setFilter] = useState("");
-  const ids = [...new Set(history.map(sheetId).filter(Boolean))];
-  if (!ids.includes("Natural") && history.some((h) => h.planned))
+  const today = day(new Date());
+  const all = adherence(data, today, within);
+  const ids = [
+    ...new Set(
+      [...history.map(sheetId), ...all.entries.map((r) => r.id)].filter(
+        Boolean,
+      ),
+    ),
+  ];
+  if (
+    !ids.includes("Natural") &&
+    (all.entries.length || history.some((h) => h.planned))
+  )
     ids.unshift("Natural");
   const key = ids.includes(filter) ? filter : "";
-  const result = execution(
-    history.filter(
-      (h) =>
-        !key ||
-        (key === "Natural"
-          ? !!h.planned || h.day === "Natural"
-          : sheetId(h) === key),
-    ),
-    data.customRoutines,
-  );
+  const result = key ? adherence(data, today, within, key) : all;
   const natural = projectedPlan(data);
   return (
     <>
@@ -119,6 +123,7 @@ export function Quality({ data, history, navigate }) {
                   : history.find((h) => sheetId(h) === id)?.planned?.title ||
                     history.find((h) => sheetId(h) === id)?.routineName ||
                     data.customRoutines[id]?.name ||
+                    all.entries.find((e) => e.id === id)?.title ||
                     "Treino " + id}
               </option>
             ))}
@@ -132,10 +137,15 @@ export function Quality({ data, history, navigate }) {
         ) : (
           <>
             <div className="grade-panel">
-              <Grade label="Execução das séries" value={result.value} />
+              <Grade label="Execução real" value={result.value} />
               <p>
-                {result.done} de {result.planned} séries concluídas em{" "}
-                {result.used} {result.used === 1 ? "treino" : "treinos"}.
+                {result.done} de {result.planned} séries concluídas.{" "}
+                {result.total > 0 && (
+                  <>
+                    Treinos com registro · {result.used}/{result.total}. Faltas
+                    · {result.missed}.
+                  </>
+                )}
               </p>
               <progress
                 aria-label="Séries concluídas"
@@ -143,9 +153,9 @@ export function Quality({ data, history, navigate }) {
                 value={result.done}
               />
               <p className="hint">
-                A nota é a fração de séries concluídas × 10. Considera só
-                treinos finalizados no período. Faltas e cancelamentos ficam de
-                fora.
+                {result.total
+                  ? "Cada treino vale a fração de séries realizadas. Faltas valem zero. Hoje só entra após finalizar."
+                  : "Sem agenda avaliável, a nota considera as séries dos treinos finalizados."}{" "}
               </p>
             </div>
           </>

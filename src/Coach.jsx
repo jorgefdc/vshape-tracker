@@ -9,28 +9,34 @@ import {
 } from "lucide-react";
 import { day } from "./trends";
 import { weeklySheets } from "./sheetPlan";
-import { execution } from "./quality";
+
 import { readiness, warning, sheetAdvice, comparePeriod } from "./coach";
 import { getExerciseGuide } from "./exerciseGuides";
 import { exerciseCatalog } from "./exerciseCatalog";
 import Guide from "./Guide";
 
-export function CoachCard(props){
- const [open,toggle]=useState(false);
- return <details className="coach-note" onToggle={e=>toggle(e.currentTarget.open)}>
- <summary>Natural Coach · Avaliações e dicas</summary>
- {open&&<CardAnalysis {...props}/>}</details>
+export function CoachCard(props) {
+  const [open, toggle] = useState(false);
+  return (
+    <details
+      className="coach-note"
+      onToggle={(e) => toggle(e.currentTarget.open)}
+    >
+      <summary>Natural Coach · Avaliações e dicas</summary>
+      {open && <CardAnalysis {...props} />}
+    </details>
+  );
 }
 function CardAnalysis({ data, sheet, id, allSets }) {
   const [mode, setMode] = useState("week");
-  const { projected, history } = comparePeriod(
+  const { projected, grade: result } = comparePeriod(
     data,
     allSets,
     day(new Date()),
     mode,
     id,
   );
-  const result = execution(history, data.customRoutines);
+
   const tips = sheetAdvice(sheet, data.history, allSets);
   const recovery = warning(data.checkins?.[day(new Date())]);
   return (
@@ -50,9 +56,10 @@ function CardAnalysis({ data, sheet, id, allSets }) {
         <b>Projeção</b> ·{" "}
         {projected
           ? projected.sessions +
-            (projected.sessions===1?" treino e ":" treinos e ") +
+            (projected.sessions === 1 ? " treino e " : " treinos e ") +
             projected.sets +
-            (projected.sets===1?" série":" séries")+" se repetir a agenda atual."
+            (projected.sets === 1 ? " série" : " séries") +
+            " se repetir a agenda atual."
           : "Inclua esta ficha na agenda para projetar o período."}
       </p>
       <p>
@@ -63,7 +70,12 @@ function CardAnalysis({ data, sheet, id, allSets }) {
             result.done +
             " de " +
             result.planned +
-            " séries em treinos finalizados."
+            " séries" +
+            (result.total
+              ? " · " +
+                result.missed +
+                (result.missed === 1 ? " falta" : " faltas")
+              : " em treinos finalizados.")
           : "Sem sessões avaliáveis no período."}
       </p>
       {result.estimated > 0 && (
@@ -152,8 +164,10 @@ export function Home({
     today = (now.getDay() + 6) % 7;
   const week = weeklySheets(data),
     live =
-      Object.keys(data.sessions).find((k) => data.sessions[k]?.focus&&(available[k]||k==="Natural")) ||
-      Object.keys(data.sessions).find(k=>available[k]||k==="Natural");
+      Object.keys(data.sessions).find(
+        (k) => data.sessions[k]?.focus && (available[k] || k === "Natural"),
+      ) ||
+      Object.keys(data.sessions).find((k) => available[k] || k === "Natural");
   const manual = Object.keys(data.customRoutines);
   const [pick, select] = useState(null);
   const hasPlan = data.natural || data.sheetPlan?.active;

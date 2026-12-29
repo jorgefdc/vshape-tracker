@@ -50,6 +50,27 @@ export function parseBackup(json) {
       ))
   )
     throw Error();
+  if (
+    data.scheduledWeeks != null &&
+    (!object(data.scheduledWeeks) ||
+      !Object.entries(data.scheduledWeeks).every(
+        ([date, week]) =>
+          /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+          new Date(date).getUTCDay() === 1 &&
+          Array.isArray(week) &&
+          week.length === 7 &&
+          week.every(
+            (r) =>
+              r === null ||
+              (object(r) &&
+                typeof r.id === "string" &&
+                typeof r.title === "string" &&
+                Number.isInteger(r.sets) &&
+                r.sets > 0),
+          ),
+      ))
+  )
+    throw Error();
   if (data.bodyMeasurements && !data.bodyMeasurements.every(object))
     throw Error();
   if (

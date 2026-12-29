@@ -1,3 +1,5 @@
+import { sheetId, adherence, capture, closeWeek } from "./adherence.js";
+export { sheetId } from "./adherence.js";
 import { day, stamp } from "./trends.js";
 import { activePlan } from "./sheetPlan.js";
 import { planQuality } from "./quality.js";
@@ -94,6 +96,7 @@ export function planSummary(data) {
 }
 export function archiveWeek(data) {
   const entry = planSummary(data);
+  closeWeek(data, day(new Date()));
   if (entry)
     (data.planArchive ??= []).unshift({
       ...entry,
@@ -193,11 +196,6 @@ export function recordCount(history, allSets, within) {
   return records.size;
 }
 
-export function sheetId(h) {
-  const p = h.planned;
-  if (p?.sources?.length === 1) return p.sources[0].id;
-  return p?.editKey || (p ? "week:" + p.title : h.day);
-}
 export function sheetAdvice(sheet, history, allSets) {
   const rows = sheet.ex;
   const tips = progression(history, rows, allSets);
@@ -268,6 +266,12 @@ export function comparePeriod(data, allSets, today, mode, id) {
   return {
     start: new Date(start).toISOString().slice(0, 10),
     end: new Date(end - ms).toISOString().slice(0, 10),
+    grade: adherence(
+      capture(data, plan, today),
+      today,
+      (d) => stamp(d) >= start && stamp(d) < end,
+      id,
+    ),
     projected: projected.sessions ? { ...projected, score } : null,
     history,
     actual,

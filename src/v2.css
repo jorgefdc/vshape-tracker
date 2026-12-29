@@ -341,3 +341,21 @@ main {
 .v-hero .v-numbers span {
   white-space: nowrap;
 }
+.score-list .line {
+  font-size: 13px;
+  gap: 10px;
+}
+.score-list .line b {
+  white-space: nowrap;
+  color: var(--leaf);
+}
+.score-list summary,
+.pwa-icon summary {
+  cursor: pointer;
+  color: var(--leaf);
+  padding: 10px 0;
+}
+.pwa-icon img {
+  border-radius: 15px;
+  margin-top: 12px;
+}

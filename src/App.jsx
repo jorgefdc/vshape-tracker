@@ -1,3 +1,6 @@
+import {capture} from "./adherence";
+import {projectedPlan} from "./coach";
+import {day as localDate} from "./trends";
 import {Home,Learn} from "./Coach";
 import {House, ChevronRight} from "lucide-react";
 import {completedSheet,nextSheet,startWeekly,emptyPlan,activePlan} from "./sheetPlan";
@@ -21,9 +24,11 @@ function download(name,text,type){if(window.NaturalAndroid){window.NaturalAndroi
 export default function App(){
  const [quickAdd,setQuickAdd]=useState(null),[showCatalogPicker,setShowCatalogPicker]=useState(false),[data,setData]=useState(read),[tab,setTab]=useState("mine"),[routineDraft,setRoutineDraft]=useState(null),[page,setPage]=useState(()=>Object.values(data.sessions).some(s=>s.focus)?'train':'home'),[day,setDay]=useState(()=>Object.keys(data.sessions).find(k=>data.sessions[k]?.focus&&(routines[k]||k==='Natural'||data.customRoutines[k]))||(data.sessions.Natural?'Natural':Object.keys(data.sessions).find(k=>routines[k]||data.customRoutines[k])||'A')),[running,setRunning]=useState(null),[clock,setClock]=useState(Date.now());
  const initialData=React.useRef(data);
+ const calendarDate=localDate(new Date(clock));
+ useEffect(()=>{setData(d=>capture(d,projectedPlan(d),calendarDate))},[calendarDate]);
  useEffect(()=>{if(data===initialData.current)return;try{localStorage.setItem(KEY,JSON.stringify(data))}catch{alert('Armazenamento cheio. Exporte um backup.')}},[data]);
  useEffect(()=>{setClock(Date.now());const t=setInterval(()=>setClock(Date.now()),running?1000:60000);return()=>clearInterval(t)},[running]);
- const update=fn=>setData(d=>{const c=structuredClone(d);fn(c);return c});
+ const update=fn=>setData(d=>{const c=structuredClone(d);fn(c);return capture(c,projectedPlan(c),localDate(new Date()))});
  const available={...routines,...(data.customRoutines||{})};useEffect(()=>{if(day==="Natural"&&!data.sessions.Natural)setDay("A")},[day,data.sessions]);const active=day==='Natural'&&data.sessions.Natural?{name:data.sessions.Natural.planned.title,focus:data.sessions.Natural.planned.eff,ex:data.sessions.Natural.ex}:data.sessions[day]?.routineName?{...available[day],name:data.sessions[day].routineName,focus:data.sessions[day].savedFocus}:available[day]||routines.A;const sess=data.sessions[day]||{started:iso(),sets:{},notes:{}};const sessionExercises=sess.ex||active.ex;
  function editSet(key,patch){update(d=>{d.sessions[day]||={started:iso(),sets:{},notes:{}};d.sessions[day].sets[key]={...d.sessions[day].sets[key],...patch}})}
  function startSet(key){const now=Date.now(),i=Number(key.split('-')[0]);const prev=Object.entries(sess.sets).filter(([k,v])=>k!==key&&Number(k.split('-')[0])===i&&v.done&&v.completedAt).sort((a,b)=>new Date(b[1].completedAt)-new Date(a[1].completedAt))[0];const seconds=prev?Math.round((now-new Date(prev[1].completedAt).getTime())/1000):null;editSet(key,{startedAt:iso(),restMeasured:seconds!==null&&seconds>=0&&seconds<3600?seconds:null})}

@@ -474,7 +474,7 @@ export default function Evolution({ data, allSets, navigate }) {
           }}
         />
       )}
-      {tab === 3 && <Quality {...{ data, history, navigate }} />}
+      {tab === 3 && <Quality {...{ data, history, navigate, within }} />}
       {tab === 0 && (
         <>
           <section className="card">
